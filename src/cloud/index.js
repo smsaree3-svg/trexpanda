@@ -21,6 +21,10 @@ const { classifyFriendships, combineLibrarySnippets, isValidUsername, deriveUser
 
 const DEFAULT_LIBRARY_NAME = 'My Snippets';
 
+// Support attachments: what the private 'support-files' bucket accepts.
+const SUPPORT_MIMES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'application/pdf', 'text/plain', 'application/json', 'text/csv']);
+const SUPPORT_MAX_BYTES = 10 * 1024 * 1024;
+
 // Friend search needs at least this many characters. The server-side RPC
 // (search_profiles) enforces the same floor so the profile list can't be swept.
 const MIN_SEARCH_CHARS = 3;
@@ -701,6 +705,97 @@ class CloudService {
       .in('id', ids);
     if (error) throw error;
     return combineLibrarySnippets(data || []);
+  }
+
+  // -- support center --------------------------------------------------------
+  // Tickets, comments and the admin Support desk. Every call goes through the
+  // support_* database functions (see supabase/migrations/20261129_support_center.sql),
+  // which enforce who may see and do what.
+
+  async _rpc(name, args, fallback) {
+    const client = this._requireClient();
+    const { data, error } = await client.rpc(name, args || {});
+    if (error) {
+      if (isMissingRpc(error)) throw new Error('Support is not available yet. Please try again later.');
+      throw new Error(error.message || fallback || 'Request failed.');
+    }
+    return data;
+  }
+
+  /**
+   * Open a ticket, then upload its attachments ([{ name, mime, data: base64 }]).
+   * Returns { ref, uploaded, failed }.
+   */
+  async supportCreateTicket(ticket = {}, attachments = []) {
+    const t = ticket || {};
+    const res = await this._rpc('support_create_ticket', { p: {
+      kind: t.kind, title: t.title, description: t.description, steps: t.steps, severity: t.severity,
+      platform: t.platform, app_version: t.app_version, os: t.os, diagnostics: t.diagnostics,
+    } }, 'Could not open the ticket.');
+    const ref = res && res.ref;
+    let uploaded = 0; const failed = [];
+    for (const a of (attachments || []).slice(0, 5)) {
+      try { await this.supportAddAttachment(ref, a); uploaded++; } catch (e) { failed.push((a && a.name) + ': ' + e.message); }
+    }
+    return { ref, uploaded, failed };
+  }
+
+  async supportAddAttachment(ref, a = {}) {
+    const client = this._requireClient();
+    const uid = await this._uid();
+    if (!uid) throw new Error('Sign in first.');
+    if (!/^TX-[A-Z2-9]{6}$/.test(String(ref || ''))) throw new Error('Invalid ticket.');
+    if (!SUPPORT_MIMES.has(a.mime)) throw new Error('That file type is not accepted.');
+    const buf = Buffer.from(String(a.data || ''), 'base64');
+    if (!buf.length || buf.length > SUPPORT_MAX_BYTES) throw new Error('Files must be 10 MB or smaller.');
+    const safe = String(a.name || 'file').replace(/[^A-Za-z0-9._-]+/g, '_').slice(-80) || 'file';
+    const path = uid + '/' + ref + '/' + Date.now() + '-' + safe;
+    const up = await client.storage.from('support-files').upload(path, buf, { contentType: a.mime, upsert: false });
+    if (up.error) throw new Error(up.error.message || 'Upload failed.');
+    await this._rpc('support_add_attachment', { p_ref: ref, p_path: path, p_name: a.name || safe, p_mime: a.mime, p_size: buf.length });
+    return { path };
+  }
+
+  async supportMyTickets() { return (await this._rpc('support_my_tickets')) || []; }
+  async supportTicket(ref) { return this._rpc('support_ticket', { p_ref: ref }); }
+  async supportComment(ref, body) { return this._rpc('support_add_comment', { p_ref: ref, p_body: body, p_internal: false }); }
+
+  /** Error monitor upload. Works signed in or out (anon key). */
+  async supportReportIncidents(batch = []) {
+    const client = this._requireClient();
+    let sent = 0;
+    for (const inc of batch || []) {
+      const { error } = await client.rpc('support_report_incident', { p: inc });
+      if (error && !isMissingRpc(error)) throw new Error(error.message || 'incident upload failed');
+      sent++;
+    }
+    return { sent };
+  }
+
+  // admin (the database refuses non-admins)
+  async supportAdminCounts() { return (await this._rpc('support_admin_counts')) || {}; }
+  async supportAdminList(bucket = 'all', search = '') {
+    return (await this._rpc('support_admin_list', { p_bucket: bucket, p_search: search || null, p_limit: 200 })) || [];
+  }
+  async supportAdminTicket(ref) {
+    const t = await this._rpc('support_admin_ticket', { p_ref: ref });
+    // Short-lived links so the admin can open screenshots/files.
+    if (t && Array.isArray(t.attachments) && t.attachments.length) {
+      const client = this._requireClient();
+      for (const a of t.attachments) {
+        try {
+          const { data } = await client.storage.from('support-files').createSignedUrl(a.path, 600);
+          a.url = data && data.signedUrl;
+        } catch (_) { a.url = null; }
+      }
+    }
+    return t;
+  }
+  async supportAdminAction(ref, action, note = null, sha = null) {
+    return this._rpc('support_admin_action', { p_ref: ref, p_action: action, p_note: note, p_sha: sha });
+  }
+  async supportAdminComment(ref, body, internal = false) {
+    return this._rpc('support_add_comment', { p_ref: ref, p_body: body, p_internal: !!internal });
   }
 }
 

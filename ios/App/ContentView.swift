@@ -1121,6 +1121,9 @@ struct AccountView: View {
                 }
 
                 Section {
+                    Link(destination: AppConfig.reportURL) {
+                        Label("Report a problem or follow a ticket", systemImage: "exclamationmark.bubble")
+                    }
                     Link(destination: AppConfig.supportURL) {
                         Label {
                             VStack(alignment: .leading, spacing: 2) {

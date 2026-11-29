@@ -785,6 +785,7 @@ class Store {
       cloudSubscriptions: [], // library ids (shared with me) to pull on sync
       publishToCloud: false, // auto-publish personal snippets to my cloud library
       typingWpm: 35, // typing speed used for the time-saved estimate
+      sendErrorReports: true, // send redacted automatic error reports (Settings → Behaviour)
     });
   }
   setSettings(next) {
