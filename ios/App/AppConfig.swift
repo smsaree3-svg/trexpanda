@@ -27,4 +27,10 @@ enum AppConfig {
     static let deleteInfoURL = URL(string: "https://trexpanda.com/delete-account/")!
     static let supportEmail = "hello@trexpanda.com"
     static let supportURL = URL(string: "mailto:hello@trexpanda.com?subject=Trexpanda%20for%20iPhone")!
+    /// Web support page: report a problem and follow tickets (tagged with this app version).
+    static var reportURL: URL {
+        let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+        let q = v.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
+        return URL(string: "https://trexpanda.com/support/?platform=ios&v=\(q)")!
+    }
 }

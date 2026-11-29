@@ -126,6 +126,8 @@ function renderPlan() {
   // Admin tab visibility.
   const adminTab = document.querySelector('.tab[data-view="admin"]');
   if (adminTab) adminTab.style.display = isAdmin() ? '' : 'none';
+  const deskTab = document.querySelector('.tab[data-view="support-desk"]');
+  if (deskTab) deskTab.style.display = isAdmin() ? '' : 'none';
 }
 
 /** Switch to the Account/Friends tab (where billing + redeem live). */
@@ -370,6 +372,7 @@ function renderSettings() {
   $('set-enabled').checked = s.enabled !== false;
   $('set-launch').checked = !!s.launchAtLogin;
   $('set-suggest').checked = s.showSuggestions !== false;
+  $('set-errors').checked = s.sendErrorReports !== false;
 }
 
 // ---- snippet editor -------------------------------------------------------
@@ -525,6 +528,7 @@ async function saveSettings() {
     enabled: $('set-enabled').checked,
     launchAtLogin: $('set-launch').checked,
     showSuggestions: $('set-suggest').checked,
+    sendErrorReports: $('set-errors').checked,
   });
   refresh();
 }

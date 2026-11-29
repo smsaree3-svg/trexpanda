@@ -13,6 +13,9 @@ const inject = require('./inject');
 const { fetchTeamLibrary, writeTeamLibrary } = require('./sync');
 const { CloudService } = require('./cloud');
 const entitlements = require('./entitlements');
+const { ErrorMonitor } = require('./support/monitor');
+const { redact } = require('./support/redact');
+const { ticketMarkdown, claudePrompt } = require('./support/markdown');
 
 // electron-store and uiohook are loaded lazily/defensively so a build issue in
 // one native module doesn't take down the whole app.
@@ -53,6 +56,35 @@ let injecting = false;
 // True while the fill-in prompt window is open and focused. The user is typing
 // values INTO our own window, so those keystrokes must not reach the engine.
 let prompting = false;
+
+// ---------------------------------------------------------------------------
+// Automatic error monitor (support center). Significant errors from the main
+// process, the windows, insertions and cloud calls are grouped by fingerprint
+// and sent, redacted, as support incidents. Users can switch this off in Settings.
+const monitor = new ErrorMonitor({
+  send: async (batch) => {
+    if (!cloud || !cloud.configured()) throw new Error('cloud not configured');
+    return cloud.supportReportIncidents(batch);
+  },
+  enabled: () => !store || store.getSettings().sendErrorReports !== false,
+  meta: { app_version: app.getVersion(), platform: { win32: 'windows', darwin: 'mac' }[process.platform] || process.platform,
+          os: process.platform + ' ' + os.release() + ' ' + process.arch },
+});
+process.on('uncaughtException', (err) => { console.error('Uncaught exception:', err); monitor.captureError('main', err); });
+process.on('unhandledRejection', (reason) => {
+  console.error('Unhandled rejection:', reason);
+  monitor.captureError('main', reason instanceof Error ? reason : new Error(String(reason)));
+});
+app.on('render-process-gone', (_e, wc, details) => {
+  if (details && details.reason !== 'clean-exit') {
+    monitor.capture({ kind: 'crash', message: 'Window process gone: ' + details.reason, context: { exitCode: details.exitCode } });
+  }
+});
+app.on('child-process-gone', (_e, details) => {
+  if (details && !['clean-exit', 'killed'].includes(details.reason)) {
+    monitor.capture({ kind: 'crash', message: details.type + ' process gone: ' + details.reason, context: { exitCode: details.exitCode } });
+  }
+});
 
 // ---------------------------------------------------------------------------
 
@@ -315,6 +347,8 @@ async function onKeyDown(e) {
   // expansions can't all read the pre-bump count and slip past the daily cap.
   if (plan.state === 'expired') store.bumpDailyUsage();
   injecting = true;
+  const injectStarted = Date.now();
+  const injectMode = finalAction.attachment ? 'attachment' : finalAction.html ? 'html' : 'text';
   try {
     if (finalAction.attachment) {
       await expandAttachment(finalAction);
@@ -326,8 +360,14 @@ async function onKeyDown(e) {
     stats.expansionsThisSession++;
     recordExpansion(finalAction);
     pushState();
+    if (Date.now() - injectStarted > 2500) {
+      monitor.capture({ kind: 'perf', message: 'Slow snippet insertion (' + injectMode + ') over 2.5 seconds',
+        context: { mode: injectMode, ms: Date.now() - injectStarted } });
+    }
   } catch (err) {
     console.error('Injection failed:', err);
+    // Never the snippet text: only what failed and how.
+    monitor.captureError('inject', err, { mode: injectMode });
   } finally {
     // Keep the guard a hair longer to swallow trailing synthetic key events.
     setTimeout(() => { injecting = false; }, 30);
@@ -910,6 +950,39 @@ function refreshTrayMenu() {
 // State push to renderer
 // ---------------------------------------------------------------------------
 
+/**
+ * What a support ticket carries about this computer. Counts and switches only —
+ * never snippet text, typed text, folder paths or account details — and redacted.
+ */
+function supportDiagnostics() {
+  const st = store ? store.getSettings() : {};
+  let plan = {};
+  try { plan = currentPlan() || {}; } catch (_) {}
+  const lines = [
+    'Trexpanda ' + app.getVersion() + (app.isPackaged ? '' : ' (development)'),
+    'OS: ' + monitor.meta.os + ' · locale ' + app.getLocale(),
+    'Electron ' + process.versions.electron + ' · Chrome ' + process.versions.chrome + ' · Node ' + process.versions.node,
+    'Uptime: ' + Math.round(process.uptime() / 60) + ' min',
+    'Expansion enabled: ' + !!st.enabled + ' · keyboard hook: ' + (uIOhook ? (hookRunning ? 'running' : 'stopped') : 'unavailable')
+      + (uiohookError ? ' (' + String(uiohookError.message || uiohookError) + ')' : ''),
+    'Insertion engine: ' + (inject.available() ? 'available' : 'unavailable') + (inject.getLoadError() ? ' (' + inject.getLoadError() + ')' : ''),
+    'macOS accessibility: ' + (process.platform === 'darwin' ? String(macTrusted) : 'n/a'),
+    'Cloud configured: ' + !!(cloud && cloud.configured()) + ' · plan: ' + (plan.state || 'unknown'),
+    'Snippets: ' + (store ? store.getPersonal().length : 0) + ' personal, ' + (store ? store.getTeamCache().length : 0) + ' team',
+    'Team library source set: ' + !!st.teamSource + ' · suggestions: ' + !!st.showSuggestions + ' · launch at login: ' + !!st.launchAtLogin,
+    'Expansions this session: ' + stats.expansionsThisSession,
+    'Last team sync: ' + (stats.lastSyncAt || 'never') + (stats.lastSyncError ? ' · error: ' + stats.lastSyncError : ''),
+    'Last cloud sync: ' + (stats.lastCloudSyncAt || 'never') + (stats.lastCloudSyncError ? ' · error: ' + stats.lastCloudSyncError : ''),
+    'Update waiting: ' + (pendingUpdate || 'no'),
+  ];
+  const recent = monitor.recentErrors();
+  if (recent.length) {
+    lines.push('', 'Recent errors:');
+    for (const r of recent.slice(-10)) lines.push('- ' + r.at + ' [' + r.kind + '] ' + r.message);
+  }
+  return redact(lines.join('\n'), 16000);
+}
+
 function pushState() {
   if (!win || win.isDestroyed()) return;
   win.webContents.send('state', {
@@ -1027,6 +1100,47 @@ function registerIpc() {
       if (url) shell.openExternal(url);
       return { url, opened: !!url };
     },
+    // -- support center ----------------------------------------------------
+    supportDiagnostics: () => supportDiagnostics(),
+    // Open a ticket with diagnostics attached automatically (redacted here and again in the database).
+    supportSubmit: async (ticket = {}, attachments = []) => {
+      const t = Object.assign({}, ticket);
+      if (t.includeDiagnostics !== false) t.diagnostics = supportDiagnostics();
+      delete t.includeDiagnostics;
+      t.platform = monitor.meta.platform; t.app_version = app.getVersion(); t.os = monitor.meta.os;
+      return cloud.supportCreateTicket(t, attachments);
+    },
+    // A picture of the Trexpanda window (never the rest of the screen).
+    supportScreenshot: async () => {
+      if (!win || win.isDestroyed()) throw new Error('Open the Trexpanda window first.');
+      const img = await win.webContents.capturePage();
+      return { name: 'trexpanda-window.png', mime: 'image/png', data: img.toPNG().toString('base64') };
+    },
+    supportCopy: (text) => { clipboard.writeText(String(text || '')); return true; },
+    supportOpenUrl: (url) => {
+      const u = String(url || '');
+      if (!/^https:\/\/([a-z0-9-]+\.supabase\.co|github\.com)\//.test(u)) throw new Error('Link not allowed.');
+      shell.openExternal(u);
+      return true;
+    },
+    supportMarkdown: async (ref) => {
+      const t = await cloud.supportAdminTicket(ref);
+      return { name: ref + '.md', text: ticketMarkdown(t) };
+    },
+    supportPrompt: async (ref) => {
+      const t = await cloud.supportAdminTicket(ref);
+      const text = claudePrompt(t);
+      clipboard.writeText(text);
+      return text;
+    },
+    supportSaveTicket: async (ref) => {
+      const t = await cloud.supportAdminTicket(ref);
+      const res = await dialog.showSaveDialog(win, { defaultPath: ref + '.md', filters: [{ name: 'Markdown', extensions: ['md'] }] });
+      if (res.canceled || !res.filePath) return { saved: false };
+      fs.writeFileSync(res.filePath, ticketMarkdown(t), 'utf8');
+      return { saved: true };
+    },
+
     // Open the Stripe Customer Portal (manage/cancel) in the browser.
     openBillingPortal: async () => {
       const { url } = await cloud.openBillingPortal();
@@ -1058,8 +1172,20 @@ function registerIpc() {
       }
       return { ok: false, error: 'Unknown cloud method: ' + method };
     } catch (err) {
-      return { ok: false, error: String(err.message || err) };
+      const msg = String((err && err.message) || err);
+      if ((err && /^(TypeError|ReferenceError|RangeError|SyntaxError)$/.test(err.name)) || /\b50[0-4]\b|Internal Server Error|unexpected/i.test(msg)) {
+        if (!/^support/.test(String(method))) monitor.captureError('cloud', err, { method: String(method).slice(0, 40) });
+      }
+      return { ok: false, error: msg };
     }
+  });
+
+  // Errors from the app windows (forwarded by the preload scripts).
+  ipcMain.on('support-error', (_e, p) => {
+    if (!p || typeof p !== 'object') return;
+    monitor.capture({ kind: p.kind === 'crash' ? 'crash' : 'renderer',
+      message: String(p.message || '').slice(0, 1000), stack: String(p.stack || '').slice(0, 8000),
+      context: { source: String(p.source || '').replace(/^.*[\\/]/, '').slice(0, 60) } });
   });
 
   // Team owner: publish current personal snippets to a shared folder.
@@ -1107,6 +1233,8 @@ if (!gotLock) {
       console.error('Trexpanda: cloud is NOT configured, so sign-in, trial, and expansion are unavailable.',
         cloud ? cloud.unavailableReason() : 'CloudService failed to construct.');
     }
+    monitor.meta.app_version = app.getVersion();
+    setInterval(() => { monitor.flush(); }, 30 * 1000);
     rebuildEngine();
     registerIpc();
     buildTray();
@@ -1169,5 +1297,5 @@ if (!gotLock) {
   });
 
   app.on('activate', () => createWindow());
-  app.on('before-quit', stopHook);
+  app.on('before-quit', () => { stopHook(); monitor.flush(); });
 }

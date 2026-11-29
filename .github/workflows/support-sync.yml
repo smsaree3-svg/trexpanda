@@ -1,0 +1,41 @@
+name: support-sync
+# Hands support tickets to Claude Code and reports progress back to the support center.
+# No AI API and no stored secret: the support-sync Edge Function verifies this job's
+# GitHub OIDC token (repository, main branch, this workflow, schedule or manual run).
+# See support/README.md for the full workflow.
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch: {}
+
+permissions:
+  id-token: write        # OIDC token the support center verifies
+  contents: write        # publish queue files to support-queue; merge authorized fixes; push release tags
+  pull-requests: write   # merge authorized fix PRs; open revert proposals
+  actions: write         # run CI on main and the installer build after an authorized merge
+  checks: read
+
+concurrency:
+  group: support-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Sync tickets, reports, fix PRs and releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SUPABASE_URL: ${{ vars.SUPABASE_URL || 'https://yiltfbpjubflwdajzrhe.supabase.co' }}
+          SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
+        run: |
+          git config user.name "trexpanda-support-bot"
+          git config user.email "support-bot@users.noreply.github.com"
+          node support/sync.js

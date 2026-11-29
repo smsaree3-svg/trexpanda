@@ -131,6 +131,47 @@
   footer.app-footer { padding: 11px 22px; border-top: 1px solid var(--line);
     color: var(--muted); font-size: 12px; text-align: center; background: var(--panel); }
   footer.app-footer b { color: var(--text); font-weight: 600; }
+  /* help & support */
+  .sup-fab { position: fixed; right: 18px; bottom: 52px; z-index: 50; border-radius: 999px; padding: 10px 16px;
+    background: var(--panel2); border: 1px solid var(--line); box-shadow: 0 6px 18px rgba(0,0,0,.35); display: flex; gap: 8px; align-items: center; }
+  .sup-fab:hover { border-color: var(--accent); }
+  .sup-fab .q { width: 20px; height: 20px; border-radius: 50%; background: var(--accent); color: #fff; font-weight: 700;
+    display: inline-flex; align-items: center; justify-content: center; font-size: 12px; }
+  .sup-row { width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+  .sup-row:hover { border-color: var(--accent); }
+  .sup-text { white-space: pre-wrap; word-break: break-word; line-height: 1.5; }
+  .sup-thread { display: flex; flex-direction: column; gap: 8px; }
+  .sup-msg { padding: 10px 12px; border-radius: 10px; background: var(--panel2); border: 1px solid var(--line); }
+  .sup-msg.support { border-color: #2c4a8a; }
+  .sup-msg.system { border-style: dashed; }
+  .sup-msg.internal { background: #2a271a; border-color: #6b5a2c; }
+  .sup-pre { white-space: pre-wrap; word-break: break-word; background: var(--bg); border: 1px solid var(--line);
+    border-radius: 8px; padding: 10px 12px; font: 12px/1.5 ui-monospace, Menlo, monospace; max-height: 420px; overflow: auto; }
+  .sup-diff .add { color: var(--accent2); } .sup-diff .del { color: var(--danger); }
+  .sup-diff .hunk { color: var(--accent); } .sup-diff .h { color: var(--muted); }
+  .sup-report code { background: var(--panel2); padding: 1px 5px; border-radius: 5px; }
+  .sup-li { padding-left: 6px; }
+  .desk { display: grid; grid-template-columns: 230px 1fr; gap: 16px; align-items: start; }
+  .desk-buckets { display: flex; flex-direction: column; gap: 4px; position: sticky; top: 8px; }
+  .desk-bucket { display: flex; justify-content: space-between; gap: 8px; text-align: left; padding: 8px 10px; font-size: 13px; background: transparent; }
+  .desk-bucket b { color: var(--muted); font-weight: 600; }
+  .desk-bucket.active { background: var(--panel2); border-color: var(--accent); }
+  .desk-row { cursor: pointer; } .desk-row:hover td { background: var(--panel2); }
+  .desk-flag { color: var(--warn); }
+  .sev { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+  .sev.high { color: var(--warn); border-color: #6b5a2c; } .sev.critical { color: var(--danger); border-color: #6b2c2c; }
+  .desk-eng.fix_ready, .desk-eng.investigated { color: var(--warn); border-color: #6b5a2c; }
+  .desk-eng.fix_failed { color: var(--danger); border-color: #6b2c2c; }
+  .desk-eng.resolved, .desk-eng.monitoring { color: var(--accent2); border-color: #2c6b52; }
+  .desk-steps { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 6px; }
+  .desk-step { font-size: 11px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+  .desk-step.on { color: var(--accent2); border-color: #2c6b52; }
+  .desk-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .desk-eng { white-space: nowrap; display: inline-block; }
+  #desk-sev { width: auto; min-width: 120px; }
+  #view-support-desk a, #view-support a { color: var(--accent); }
+  .sup-fab { font-size: 13px; }
+  @media (max-width: 760px) { .desk { grid-template-columns: 1fr; } .desk-buckets { position: static; } }
 </style>
 </head>
 <body>
@@ -156,6 +197,7 @@
   <div class="tab" data-view="friends">Friends &amp; Sharing</div>
   <div class="tab" data-view="settings">Settings</div>
   <div class="tab" data-view="admin" style="display:none">Admin</div>
+  <div class="tab" data-view="support-desk" style="display:none">Support desk</div>
 </div>
 
 <main>
@@ -383,6 +425,8 @@
       <div class="switch"><input type="checkbox" id="set-enabled" /> <label style="margin:0">Expansion enabled</label></div>
       <div class="switch"><input type="checkbox" id="set-launch" /> <label style="margin:0">Launch at login</label></div>
       <div class="switch"><input type="checkbox" id="set-suggest" /> <label style="margin:0">Show suggestions while typing a trigger</label></div>
+      <div class="switch"><input type="checkbox" id="set-errors" /> <label for="set-errors" style="margin:0">Send automatic error reports</label></div>
+      <p class="hint" style="margin:2px 0 0">When something breaks, Trexpanda sends the error details (with personal details removed) so it can be fixed. Never your snippets or anything you type.</p>
       <p class="hint" style="margin:2px 0 0">A small popup lists matching snippets and a preview of what each inserts as you type. Click one to insert, or keep typing.</p>
       <div class="modal-actions" style="justify-content:flex-start">
         <button class="primary" id="btn-save-settings">Save settings</button>
@@ -400,6 +444,78 @@
     </div>
 
     <p class="sub" id="app-version" style="margin:8px 4px"></p>
+  </section>
+
+  <!-- HELP & SUPPORT (everyone) -->
+  <section id="view-support" class="view" aria-labelledby="sup-h">
+    <div class="toolbar"><strong id="sup-h" style="font-size:15px">Help &amp; support</strong><span class="spacer"></span>
+      <span id="sup-status" class="pill" style="display:none" role="status"></span></div>
+    <div class="authtabs" id="sup-tabs" role="tablist">
+      <div class="authtab active" data-t="report" role="tab" tabindex="0">Report a problem</div>
+      <div class="authtab" data-t="tickets" role="tab" tabindex="0">My tickets</div>
+    </div>
+
+    <div class="card" id="sup-signin" style="display:none">
+      <h3>Sign in to contact support</h3>
+      <p class="sub">Tickets are linked to your Trexpanda account so you can follow replies and fixes here.</p>
+      <button class="primary" id="sup-signin-btn" type="button">Sign in</button>
+    </div>
+
+    <div class="card" id="sup-report">
+      <h3>Report a problem or suggest something</h3>
+      <p class="sub">We read every report. You'll get a ticket number and can follow it under <b>My tickets</b>.</p>
+      <div class="grid2">
+        <div><label for="sup-kind">Type</label>
+          <select id="sup-kind"><option value="bug">Something isn't working</option><option value="feature">Feature request</option><option value="question">Question</option></select></div>
+        <div><label for="sup-sev">How much is it affecting you?</label>
+          <select id="sup-sev"><option value="low">A little</option><option value="medium" selected>Some of my work</option><option value="high">I can't work</option></select></div>
+      </div>
+      <label for="sup-title">Title</label>
+      <input type="text" id="sup-title" maxlength="140" placeholder="e.g. ;sig doesn't expand in Outlook" />
+      <label for="sup-desc">What happened? What did you expect?</label>
+      <textarea id="sup-desc" maxlength="8000" style="font-family:inherit" placeholder="Please don't include passwords or private information."></textarea>
+      <label for="sup-steps">Steps to reproduce (optional)</label>
+      <textarea id="sup-steps" maxlength="4000" style="min-height:80px;font-family:inherit" placeholder="1. Open …&#10;2. Type …&#10;3. …"></textarea>
+      <label>Screenshots or files (optional, up to 5, 10 MB each)</label>
+      <div class="inline-form" style="flex-wrap:wrap">
+        <button type="button" class="ghost" id="sup-pick">📎 Attach files…</button>
+        <button type="button" class="ghost" id="sup-shot">Attach a screenshot of this window</button>
+        <input type="file" id="sup-file" multiple accept="image/*,.pdf,.txt,.log,.json,.csv" style="display:none" />
+      </div>
+      <div id="sup-files" style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px"></div>
+      <div class="switch"><input type="checkbox" id="sup-incl" checked /> <label for="sup-incl" style="margin:0">Include technical details</label></div>
+      <p class="hint" style="margin-top:0">App version, system, settings switches and recent errors, with personal details removed. Never your snippets or what you type. <a href="#" id="sup-diag-btn" style="color:var(--accent)">See exactly what's sent</a></p>
+      <pre id="sup-diag" class="sup-pre" style="display:none"></pre>
+      <div class="modal-actions" style="justify-content:flex-start"><button class="primary" id="sup-submit" type="button">Send to support</button></div>
+    </div>
+
+    <div class="card" id="sup-done" style="display:none" role="status">
+      <h3>Thanks — we've got it</h3>
+      <p class="sub">Your ticket number is <b id="sup-done-ref"></b>. We'll reply here, and you'll see when a fix is released.</p>
+      <p class="hint" id="sup-done-note"></p>
+      <button type="button" id="sup-done-tickets">View my tickets</button>
+    </div>
+
+    <div id="sup-tickets" style="display:none"><div id="sup-list"></div></div>
+
+    <div class="card" id="sup-detail" style="display:none">
+      <button type="button" class="ghost" id="sup-back" style="margin-bottom:10px">← My tickets</button>
+      <div id="sup-detail-body"></div>
+    </div>
+  </section>
+
+  <!-- SUPPORT DESK (admins only; the database refuses everyone else) -->
+  <section id="view-support-desk" class="view">
+    <div class="toolbar">
+      <strong style="font-size:15px">Support desk</strong>
+      <span class="spacer"></span>
+      <input type="text" id="desk-search" placeholder="Search tickets and past fixes…" style="max-width:300px" aria-label="Search tickets and past fixes" />
+      <button id="desk-refresh" type="button">Refresh</button>
+    </div>
+    <div class="desk">
+      <nav class="desk-buckets" id="desk-buckets" aria-label="Ticket views"></nav>
+      <div id="desk-main"><div class="empty">Loading…</div></div>
+    </div>
   </section>
 
   <!-- ADMIN (only shown to admins) -->
@@ -459,6 +575,7 @@
 </main>
 
 <footer class="app-footer">Powered by <b>Lumisha&nbsp;LLC</b></footer>
+<button type="button" class="sup-fab" id="sup-fab" title="Report a problem or ask a question"><span class="q" aria-hidden="true">?</span>Help &amp; support</button>
 
 <!-- EDITOR MODAL -->
 <div class="modal-bg" id="modal">
@@ -508,5 +625,6 @@
 </div>
 
 <script src="renderer.js"></script>
+<script src="support.js"></script>
 </body>
 </html>

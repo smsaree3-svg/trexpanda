@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Help &amp; support · Trexpanda</title>
+<meta name="description" content="Report a problem with Trexpanda, suggest a feature, or follow your support tickets.">
+<link rel="icon" href="/icon.png">
+<style>
+  :root{--navy:#0a1633;--panel:#111f45;--line:rgba(255,255,255,.1);--blue:#2f6bff;--blue2:#46b4ff;--text:#eaf0ff;--muted:#9fb0d0;
+    --good:#3ad29f;--bad:#ff8080;--warn:#ffcc66;--grad:linear-gradient(100deg,#1b3bff 0%,#2f6bff 45%,#46b4ff 100%);--radius:16px}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    background:radial-gradient(1200px 700px at 80% -10%,#12285e 0%,transparent 60%),var(--navy);color:var(--text);line-height:1.55;
+    -webkit-font-smoothing:antialiased;min-height:100vh}
+  a{color:var(--blue2)}
+  .wrap{max-width:760px;margin:0 auto;padding:0 20px}
+  nav{border-bottom:1px solid var(--line);background:rgba(10,22,51,.72);backdrop-filter:blur(12px);position:sticky;top:0;z-index:5}
+  nav .wrap{display:flex;align-items:center;gap:12px;height:62px;max-width:980px}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:19px;color:var(--text);text-decoration:none}
+  .brand img{width:30px;height:30px;border-radius:8px}
+  .grad-text{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+  nav .who{margin-left:auto;color:var(--muted);font-size:14px;display:flex;gap:12px;align-items:center}
+  h1{font-size:34px;line-height:1.15;font-weight:800;letter-spacing:-.5px;margin:40px 0 6px}
+  .lead{color:var(--muted);margin-bottom:22px}
+  .card{background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.02));border:1px solid var(--line);
+    border-radius:var(--radius);padding:22px;margin-bottom:16px}
+  h2{font-size:19px;margin-bottom:4px}
+  .muted{color:var(--muted);font-size:14px}
+  label{display:block;font-size:13px;color:var(--muted);margin:14px 0 6px;font-weight:600}
+  input,textarea,select{width:100%;font:inherit;font-size:16px;color:var(--text);background:rgba(0,0,0,.25);border:1px solid var(--line);
+    border-radius:10px;padding:11px 12px}
+  input:focus,textarea:focus,select:focus{outline:2px solid var(--blue);outline-offset:1px;border-color:transparent}
+  textarea{min-height:120px;resize:vertical}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  @media (max-width:560px){.row{grid-template-columns:1fr} h1{font-size:28px}}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid var(--line);cursor:pointer;font:inherit;font-weight:650;
+    padding:11px 18px;border-radius:11px;background:rgba(255,255,255,.06);color:var(--text);min-height:44px}
+  .btn.primary{background:var(--grad);border-color:transparent;color:#fff;box-shadow:0 6px 22px rgba(47,107,255,.35)}
+  .btn:disabled{opacity:.6;cursor:default}
+  .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+  .tabs{display:flex;gap:8px;margin-bottom:16px}
+  .tabs button{flex:1}
+  .tabs button[aria-selected="true"]{background:var(--grad);color:#fff;border-color:transparent}
+  .msg{margin-top:12px;font-size:14px;min-height:20px}
+  .msg.bad{color:var(--bad)} .msg.good{color:var(--good)}
+  .chip{display:inline-flex;gap:6px;align-items:center;font-size:13px;padding:4px 10px;border-radius:999px;border:1px solid var(--line);margin:6px 6px 0 0}
+  .chip button{background:none;border:none;color:var(--muted);cursor:pointer;font-size:14px}
+  .ticket{display:flex;gap:12px;align-items:center;width:100%;text-align:left;padding:14px;border-radius:12px;border:1px solid var(--line);
+    background:rgba(255,255,255,.03);color:var(--text);font:inherit;cursor:pointer;margin-bottom:8px}
+  .ticket:hover{border-color:var(--blue)}
+  .ticket .t{flex:1;min-width:0} .ticket b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .pill{font-size:12px;padding:4px 10px;border-radius:999px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+  .pill.ok{color:var(--good);border-color:rgba(58,210,159,.4)}
+  .text{white-space:pre-wrap;word-break:break-word}
+  .msgs{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+  .m{padding:12px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.03)}
+  .m.support{border-color:rgba(70,180,255,.4)} .m.system{border-style:dashed}
+  .m .meta{font-size:12px;color:var(--muted);margin-bottom:4px}
+  .check{display:flex;gap:10px;align-items:flex-start;margin-top:14px} .check input{width:auto;margin-top:4px}
+  footer{color:var(--muted);font-size:13px;text-align:center;padding:40px 0}
+  #who{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #signout{min-height:36px;padding:6px 12px;font-size:14px}
+  @media (max-width:520px){#who{display:none}}
+    [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<nav><div class="wrap">
+  <a class="brand" href="/"><img src="/icon.png" alt=""><span class="grad-text">Trexpanda</span></a>
+  <div class="who"><span id="who"></span><button class="btn" id="signout" hidden type="button">Sign out</button></div>
+</div></nav>
+
+<main class="wrap">
+  <h1>Help &amp; support</h1>
+  <p class="lead">Report a problem, suggest something, or follow your tickets. For how-to guides see <a href="/help.html">Help</a>.</p>
+
+  <section class="card" id="signin" hidden aria-labelledby="si-h">
+    <h2 id="si-h">Sign in with your Trexpanda account</h2>
+    <p class="muted">So we can reply to you and you can follow the fix.</p>
+    <label for="email">Email</label><input id="email" type="email" autocomplete="email">
+    <label for="password">Password</label><input id="password" type="password" autocomplete="current-password">
+    <div class="actions"><button class="btn primary" id="si-go" type="button">Sign in</button>
+      <button class="btn" id="si-forgot" type="button">Forgot password?</button></div>
+    <p class="muted" style="margin-top:12px">Signed up with Google and have no password? Use <b>Forgot password?</b> to set one, or email <a href="mailto:hello@trexpanda.com">hello@trexpanda.com</a>.</p>
+    <p class="msg" id="si-msg" role="status"></p>
+  </section>
+
+  <div id="app" hidden>
+    <div class="tabs" role="tablist">
+      <button class="btn" role="tab" id="tab-report" aria-selected="true" type="button">Report a problem</button>
+      <button class="btn" role="tab" id="tab-tickets" aria-selected="false" type="button">My tickets</button>
+    </div>
+
+    <section class="card" id="report">
+      <div class="row">
+        <div><label for="kind">Type</label><select id="kind"><option value="bug">Something isn't working</option><option value="feature">Feature request</option><option value="question">Question</option></select></div>
+        <div><label for="sev">How much is it affecting you?</label><select id="sev"><option value="low">A little</option><option value="medium" selected>Some of my work</option><option value="high">I can't work</option></select></div>
+      </div>
+      <label for="title">Title</label><input id="title" maxlength="140" placeholder="e.g. Snippets don't expand in WhatsApp">
+      <label for="desc">What happened? What did you expect?</label>
+      <textarea id="desc" maxlength="8000" placeholder="Please don't include passwords or private information."></textarea>
+      <label for="steps">Steps to reproduce (optional)</label><textarea id="steps" maxlength="4000" style="min-height:90px"></textarea>
+      <label for="files">Screenshots or files (optional, up to 5, 10 MB each)</label>
+      <input id="files" type="file" multiple accept="image/*,.pdf,.txt,.log,.json,.csv">
+      <div id="filelist"></div>
+      <div class="check"><input type="checkbox" id="incl" checked><label for="incl" style="margin:0;font-weight:400;color:var(--text)">Include technical details: device, browser and app version. Nothing else.</label></div>
+      <div class="actions"><button class="btn primary" id="send" type="button">Send to support</button></div>
+      <p class="msg" id="r-msg" role="status"></p>
+    </section>
+
+    <section class="card" id="done" hidden role="status">
+      <h2>Thanks — we've got it</h2>
+      <p class="muted">Your ticket number is <b id="done-ref"></b>. We'll reply here and in the app.</p>
+      <div class="actions"><button class="btn" id="done-list" type="button">View my tickets</button></div>
+    </section>
+
+    <section id="tickets" hidden><div id="list"></div></section>
+
+    <section class="card" id="detail" hidden>
+      <button class="btn" id="back" type="button">← My tickets</button>
+      <div id="detail-body" style="margin-top:14px"></div>
+    </section>
+  </div>
+</main>
+<footer><a href="/">trexpanda.com</a> · <a href="/help.html">Help</a> · <a href="/terms.html">Terms</a> · <a href="/privacy.html">Privacy</a></footer>
+<script src="support.js"></script>
+</body>
+</html>
