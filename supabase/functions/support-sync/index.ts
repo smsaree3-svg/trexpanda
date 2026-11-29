@@ -17,7 +17,26 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0';
 import { createRemoteJWKSet, jwtVerify } from 'https://esm.sh/jose@5.9.6';
-import { checkClaims, TICKET_REF } from './claims.mjs';
+// BEGIN claims.mjs (inlined so the dashboard editor can deploy one file; test/support-sync.test.js keeps them identical)
+// Which GitHub Actions jobs may talk to the support center.
+// Pure function so it can be unit-tested outside Deno (test/support-sync.test.js).
+//
+// Only the support-sync workflow, on the main branch of the Trexpanda repository,
+// triggered by its schedule or by a person (workflow_dispatch). A pull request,
+// a fork, another branch or another workflow is refused — so code under review
+// can never act on tickets.
+function checkClaims(c, repo) {
+  if (!c || typeof c !== 'object') return 'no claims';
+  if (c.repository !== repo) return 'wrong repository';
+  if (c.ref !== 'refs/heads/main') return 'wrong branch';
+  const wf = String(c.workflow_ref || '');
+  if (wf !== repo + '/.github/workflows/support-sync.yml@refs/heads/main') return 'wrong workflow';
+  if (!['schedule', 'workflow_dispatch'].includes(String(c.event_name || ''))) return 'wrong event';
+  return null;
+}
+
+const TICKET_REF = /^TX-[A-Z2-9]{6}$/;
+// END claims.mjs
 
 const ISSUER = 'https://token.actions.githubusercontent.com';
 const AUDIENCE = 'trexpanda-support';
