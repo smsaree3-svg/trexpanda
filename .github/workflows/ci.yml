@@ -75,7 +75,7 @@ jobs:
       - name: No secrets committed
         run: |
           set -e
-          if git grep -nE '(sk_live_[A-Za-z0-9]{8,}|whsec_[A-Za-z0-9]{8,}|-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----|"role":"service_role")' -- . ':!test/**' ':!supabase/tests/**'; then
+          if git grep -nE '(sk_live_[A-Za-z0-9]{8,}|whsec_[A-Za-z0-9]{8,}|-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----|"role":"service_role")' -- . ':!test/**' ':!supabase/tests/**' ':!.github/workflows/ci.yml'; then
             echo "::error::Possible secret committed"; exit 1
           fi
       - name: Support workflow stays locked down
