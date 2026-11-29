@@ -26,7 +26,7 @@ const assert = require('assert');
   assert(TICKET_REF.test('TX-ABC234') && !TICKET_REF.test('TX-ABC23') && !TICKET_REF.test('TX-ABC2340') && !TICKET_REF.test('SL-ABC234'));
   const fs = require('fs');
   const idx = fs.readFileSync(require('path').join(__dirname, '../supabase/functions/support-sync/index.ts'), 'utf8');
-  const inlined = idx.split('// BEGIN claims.mjs')[1].split('\n').slice(1).join('\n').split('// END claims.mjs')[0].trim();
+  const inlined = idx.split('// BEGIN claims.mjs')[1].split('\n').slice(1).join('\n').split('// END claims.mjs')[0].replace('(c: any, repo: string)', '(c, repo)').trim();
   const source = fs.readFileSync(require('path').join(__dirname, '../supabase/functions/support-sync/claims.mjs'), 'utf8').replace(/export (function|const)/g, '$1').trim();
   assert.strictEqual(inlined, source, 'index.ts must inline claims.mjs exactly');
   console.log('  ok  the deployed function uses exactly the tested claim rules');

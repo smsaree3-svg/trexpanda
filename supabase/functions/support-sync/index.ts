@@ -25,7 +25,7 @@ import { createRemoteJWKSet, jwtVerify } from 'https://esm.sh/jose@5.9.6';
 // triggered by its schedule or by a person (workflow_dispatch). A pull request,
 // a fork, another branch or another workflow is refused — so code under review
 // can never act on tickets.
-function checkClaims(c, repo) {
+function checkClaims(c: any, repo: string) {
   if (!c || typeof c !== 'object') return 'no claims';
   if (c.repository !== repo) return 'wrong repository';
   if (c.ref !== 'refs/heads/main') return 'wrong branch';
