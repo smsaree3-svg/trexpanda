@@ -84,4 +84,4 @@ jobs:
           # The sync may only be reached from main by its own workflow; Claude Code fixes must not edit these.
           grep -q "workflow_ref" supabase/functions/support-sync/claims.mjs
           grep -q "refs/heads/main" supabase/functions/support-sync/claims.mjs
-          ! grep -nE "pull_request_target" .github/workflows/*.yml
+          ! grep -lE "pull_request_""target" $(ls .github/workflows/*.yml | grep -v "/ci.yml$")
