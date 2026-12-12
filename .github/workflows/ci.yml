@@ -65,6 +65,7 @@ jobs:
         with:
           deno-version: v1.46.x
       - run: deno check supabase/functions/support-sync/index.ts
+      - run: deno check supabase/functions/admin-actions/index.ts
 
   security:
     name: Security checks
