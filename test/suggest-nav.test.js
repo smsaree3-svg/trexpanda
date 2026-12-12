@@ -102,7 +102,7 @@ test('main process registers the popup keys only while it is open', () => {
   const main = fs.readFileSync(path.join(__dirname, '../src/main.js'), 'utf8');
   assert.deepStrictEqual(NAV_ACCELERATORS, { up: 'Up', down: 'Down', pick: ['Enter', 'Tab'], close: 'Escape' });
   assert(/function showSuggest[\s\S]*?registerNavKeys\(\)/.test(main), 'showSuggest registers the keys');
-  assert(/function hideSuggest\(\) \{\s*unregisterNavKeys\(\)/.test(main), 'hideSuggest releases the keys first');
+  assert(/function hideSuggest\(\) \{[^}]*?unregisterNavKeys\(\)/.test(main), 'hideSuggest releases the keys');
   assert(/navKeysActive && isNavKey\(e\.keycode, shiftDown\)/.test(main), 'onKeyDown leaves popup keys alone');
   assert(main.includes("ipcMain.on('suggest-hover'"), 'hover IPC handled');
 });

@@ -11,6 +11,7 @@ const { Store, mergeSnippetsForSync, combineUsage, safeFileName, genSnippetId, a
 const { charFor, isShortcutChord, K, CAPS_LOCK } = require('./keymap');
 const inject = require('./inject');
 const { SuggestNav, isNavKey, NAV_ACCELERATORS } = require('./suggest-nav');
+const { CaretLocator, placePopup } = require('./caret');
 const { fetchTeamLibrary, writeTeamLibrary } = require('./sync');
 const { CloudService } = require('./cloud');
 const entitlements = require('./entitlements');
@@ -29,6 +30,9 @@ try { ({ uIOhook } = require('uiohook-napi')); } catch (err) { uiohookError = er
 let store, expander, tray, win;
 let suggestWin = null; // live autocomplete popup
 const suggestNav = new SuggestNav(); // highlighted row in the popup
+const caret = new CaretLocator(); // where the text cursor is (Windows)
+let suggestAnchor = null; // caret rect (DIPs) the open popup is anchored to
+let suggestSeq = 0;       // bumps on every show/hide so a stale caret lookup is dropped
 let navKeysActive = false; // Up/Down/Enter/Tab/Esc are routed to the popup
 let fillWin = null;    // fill-in fields prompt (modal-ish, focusable)
 let fillResolve = null; // resolver for the in-flight fill prompt, if any
@@ -685,24 +689,44 @@ function createSuggestWindow() {
   return suggestWin;
 }
 
-/** Place the popup near the mouse cursor, flipping/clamping to stay on-screen. */
+/** Size the popup for `count` rows and place it under the caret (or near the mouse). */
 function positionSuggest(count) {
   const w = SUGGEST.width;
   const h = SUGGEST.headH + Math.min(count, SUGGEST.maxRows) * SUGGEST.rowH + SUGGEST.footH + SUGGEST.pad;
-  let pt;
-  try { pt = screen.getCursorScreenPoint(); } catch (_) { pt = { x: 300, y: 300 }; }
-  const area = screen.getDisplayNearestPoint(pt).workArea;
-  let x = pt.x + 14;
-  let y = pt.y + 20;
-  if (x + w > area.x + area.width) x = area.x + area.width - w - 8;
-  if (y + h > area.y + area.height) y = pt.y - h - 8; // flip above the cursor
-  if (x < area.x) x = area.x + 8;
-  if (y < area.y) y = area.y + 8;
-  suggestWin.setBounds({ x: Math.round(x), y: Math.round(y), width: w, height: Math.round(h) });
+  let mouse;
+  try { mouse = screen.getCursorScreenPoint(); } catch (_) { mouse = { x: 300, y: 300 }; }
+  const ref = suggestAnchor || mouse;
+  const area = screen.getDisplayNearestPoint({ x: Math.round(ref.x), y: Math.round(ref.y) }).workArea;
+  const { x, y } = placePopup({ anchor: suggestAnchor, mouse, width: w, height: h, area });
+  suggestWin.setBounds({ x, y, width: w, height: Math.round(h) });
 }
 
-function showSuggest(sugg) {
+/**
+ * The caret's rect in DIPs (window coordinates), or null. The helper reports
+ * physical pixels; on a scaled display (125%/150%) they must be converted, or
+ * the popup lands far from the caret.
+ */
+async function caretAnchor() {
+  const c = await caret.query();
+  if (!c) return null;
+  let p = { x: c.x, y: c.y };
+  let scale = 1;
+  if (process.platform === 'win32' && typeof screen.screenToDipPoint === 'function') {
+    try { p = screen.screenToDipPoint(p); } catch (_) {}
+    try { scale = screen.getDisplayNearestPoint({ x: Math.round(p.x), y: Math.round(p.y) }).scaleFactor || 1; } catch (_) {}
+  }
+  return { x: p.x, y: p.y, h: c.h / scale };
+}
+
+async function showSuggest(sugg) {
   createSuggestWindow();
+  const seq = ++suggestSeq;
+  // Anchor once, when the popup opens, so it stays put while the user types.
+  if (!suggestWin.isVisible()) {
+    const anchor = await caretAnchor();
+    if (seq !== suggestSeq || !suggestWin || suggestWin.isDestroyed()) return; // hidden or superseded meanwhile
+    suggestAnchor = anchor;
+  }
   positionSuggest(sugg.items.length);
   const active = suggestNav.set(sugg.token, sugg.items);
   registerNavKeys();
@@ -711,6 +735,8 @@ function showSuggest(sugg) {
 }
 
 function hideSuggest() {
+  suggestSeq++;
+  suggestAnchor = null;
   unregisterNavKeys();
   suggestNav.clear();
   if (suggestWin && !suggestWin.isDestroyed() && suggestWin.isVisible()) suggestWin.hide();
@@ -850,7 +876,7 @@ function refreshSuggestions(settings) {
   if (!settings || settings.showSuggestions === false) { hideSuggest(); return; }
   const sugg = expander.suggestions(SUGGEST.maxItems);
   if (!sugg.items.length || !shouldSuggest(sugg.token)) { hideSuggest(); return; }
-  showSuggest(sugg);
+  showSuggest(sugg).catch((err) => console.error('Suggestion popup failed:', err));
 }
 
 /** Insert the snippet the user clicked in the popup. */
@@ -1322,6 +1348,7 @@ if (!gotLock) {
     try { if (process.platform === 'darwin' && app.getLoginItemSettings().wasOpenedAtLogin) startedAtLogin = true; } catch (_) {}
     if (!startedAtLogin) createWindow();
     createSuggestWindow(); // pre-warm the popup so first show is instant
+    caret.start(); // Windows: caret-position helper, so the popup opens at the text cursor
 
     if (store.getSettings().enabled) startHook();
     scheduleSync();
@@ -1369,5 +1396,5 @@ if (!gotLock) {
   });
 
   app.on('activate', () => createWindow());
-  app.on('before-quit', () => { unregisterNavKeys(); stopHook(); monitor.flush(); });
+  app.on('before-quit', () => { caret.stop(); unregisterNavKeys(); stopHook(); monitor.flush(); });
 }

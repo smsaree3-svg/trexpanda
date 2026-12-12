@@ -32,6 +32,18 @@ jobs:
       - name: Tests
         run: npm test
 
+  windows-caret:
+    name: Caret helper on Windows
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Start the caret helper and query it
+        run: node scripts/ci/caret-helper-check.js
+
   database:
     name: Database rules and support center
     runs-on: ubuntu-latest
