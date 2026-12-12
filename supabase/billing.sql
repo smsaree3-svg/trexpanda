@@ -103,9 +103,13 @@ create policy admins_select_own on public.admins
 -- INTERNAL use only (called by the admin_* SECURITY DEFINER functions below).
 -- Not granted to clients: letting any signed-in user call is_admin('<other>')
 -- would let them probe whether another account is an admin.
+-- An admin only counts while signed in with two-step (session assurance level aal2);
+-- see migrations/20261212_admin_console.sql.
 create or replace function public.is_admin(uid uuid)
   returns boolean language sql stable security definer set search_path = public as $$
-  select exists (select 1 from public.admins a where a.user_id = uid);
+  select exists (select 1 from public.admins a where a.user_id = uid)
+     and coalesce(nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'aal',
+                  nullif(current_setting('request.jwt.claim.aal', true), ''), '') = 'aal2';
 $$;
 
 -- Client-facing: reports ONLY whether the CALLER is an admin (no enumeration).
