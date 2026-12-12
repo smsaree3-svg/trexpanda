@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Choose your emails · Trexpanda</title>
+<link rel="icon" href="/icon.png">
+<style>
+  *{box-sizing:border-box} body{margin:0;background:#f2f3f5;color:#16181d;font:15px/1.5 "Segoe UI",-apple-system,Helvetica,Arial,sans-serif}
+  main{max-width:440px;margin:40px auto;padding:0 12px}
+  .card{background:#fff;border:1px solid #e6e8ec;border-radius:14px;padding:28px}
+  img{width:44px;height:44px;border-radius:10px;display:block;margin-bottom:16px}
+  h1{font-size:22px;margin:0 0 6px} p{margin:0 0 14px;color:#2b2f36} .muted{color:#6b7280;font-size:13px}
+  .opt{display:flex;gap:10px;align-items:flex-start;padding:12px 0;border-top:1px solid #eef0f3}
+  .opt input{margin-top:4px;width:18px;height:18px} .opt b{display:block} .opt span{color:#6b7280;font-size:13px}
+  .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+  button{font:inherit;font-weight:600;padding:10px 18px;border-radius:10px;border:1px solid #d4d8df;background:#fff;cursor:pointer}
+  button.primary{background:#2f6bff;border-color:#2f6bff;color:#fff}
+  .msg{min-height:20px;margin-top:12px;font-size:14px} .msg.good{color:#14855f} .msg.bad{color:#c62828}
+  footer{text-align:center;color:#8a92a0;font-size:12px;margin-top:14px} footer a{color:#8a92a0}
+</style>
+</head>
+<body>
+<main>
+  <div class="card">
+    <img src="/icon.png" alt="Trexpanda">
+    <h1>Choose your emails</h1>
+    <p id="who" class="muted">Loading…</p>
+    <form id="f" hidden>
+      <label class="opt"><input type="checkbox" id="news"><div><b>Tips, news and offers</b><span>New features and the odd offer. A few a year.</span></div></label>
+      <label class="opt"><input type="checkbox" id="trial"><div><b>Trial reminders</b><span>Before your Pro trial ends.</span></div></label>
+      <label class="opt"><input type="checkbox" id="monthly"><div><b>Monthly summary</b><span>How much time Trexpanda saved you.</span></div></label>
+      <p class="muted">Account, security and support emails are always sent.</p>
+      <div class="actions"><button class="primary" type="submit">Save</button><button type="button" id="none">Unsubscribe from all</button></div>
+    </form>
+    <p class="msg" id="msg"></p>
+  </div>
+  <footer>Trexpanda · <a href="/">trexpanda.com</a></footer>
+</main>
+<script src="emails.js"></script>
+</body>
+</html>

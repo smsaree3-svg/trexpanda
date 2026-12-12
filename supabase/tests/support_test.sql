@@ -1,3 +1,5 @@
+-- Admin tools need two-step sign-in (20261212_admin_console.sql); these tests act as aal2 sessions.
+select set_config('request.jwt.claim.aal','aal2',false);
 -- Support Center regression tests (migration 20261129_support_center.sql).
 -- Loaded by run.sh after every migration. Synthetic users only. Every check raises on failure.
 -- alice = ...0a (reporter), bob = ...0b (made admin below), mallory = ...ee (another user).

@@ -12,6 +12,10 @@ create table auth.users (
   email              text unique,
   email_confirmed_at timestamptz,
   raw_user_meta_data jsonb default '{}'::jsonb,
+  raw_app_meta_data  jsonb default '{}'::jsonb,
+  encrypted_password text,
+  last_sign_in_at    timestamptz,
+  banned_until       timestamptz,
   created_at         timestamptz not null default now()
 );
 create table auth.mfa_factors (
@@ -32,3 +36,7 @@ alter default privileges in schema public grant all on sequences to anon, authen
 -- Like Supabase: new functions are executable by the API roles unless revoked.
 alter default privileges in schema public grant execute on functions to anon, authenticated;
 create publication supabase_realtime;
+-- Like Supabase: service_role bypasses RLS and has table privileges.
+alter role service_role bypassrls;
+alter default privileges in schema public grant all on tables to service_role;
+alter default privileges in schema public grant all on sequences to service_role;

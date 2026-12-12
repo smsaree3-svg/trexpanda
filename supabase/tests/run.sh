@@ -30,6 +30,9 @@ run "$root/migrations/20261030_audit_fixes.sql"
 run "$root/migrations/20261030_audit_fixes.sql"          # idempotent
 run "$root/migrations/20261129_support_center.sql"
 run "$root/migrations/20261129_support_center.sql"   # idempotent
+run "$root/migrations/20261028_usage_stats.sql"           # the admin console reads usage counts
+run "$root/migrations/20261212_admin_console.sql"
+run "$root/migrations/20261212_admin_console.sql"    # idempotent
 run "$root/schema.sql"           # re-running the base files must not undo the hardening
 run "$root/billing.sql"
 run "$root/migrations/20261212b_two_step_required.sql"   # last: covers every table
@@ -40,3 +43,5 @@ out="$(psql -X -q -v ON_ERROR_STOP=1 -d "$db" -f "$here/support_test.sql" 2>&1)"
 echo "$out" | grep -q "ALL SUPPORT TESTS PASSED" || exit 1
 out="$(psql -X -q -v ON_ERROR_STOP=1 -d "$db" -f "$here/two_step_test.sql" 2>&1)"; echo "$out" | grep -E "ok:|FAIL|PASSED|ERROR"
 echo "$out" | grep -q "ALL TWO-STEP TESTS PASSED" || exit 1
+out="$(psql -X -q -v ON_ERROR_STOP=1 -d "$db" -f "$here/admin_test.sql" 2>&1)" || { echo "$out" | grep -E "ok:|ERROR|FAIL" | tail -5; exit 1; }; echo "$out" | grep -E "ok:|FAIL|PASSED|ERROR"
+echo "$out" | grep -q "ALL ADMIN TESTS PASSED" || exit 1
