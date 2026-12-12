@@ -24,6 +24,7 @@ document.querySelectorAll('.tab').forEach((tab) => {
 function render() {
   const v = document.getElementById('app-version');
   if (v && state.version) v.textContent = 'Trexpanda version ' + state.version;
+  renderUpdateReady();
   renderStatus();
   renderSnippets();
   renderPlan();
@@ -738,6 +739,37 @@ function exportCSV() {
   document.body.removeChild(a);
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+// ---- updates ----------------------------------------------------------------
+function renderUpdateReady() {
+  const ready = state.pendingUpdate;
+  $('btn-install-update').style.display = ready ? '' : 'none';
+  $('btn-check-updates').style.display = ready ? 'none' : '';
+  if (ready) $('update-status').textContent = 'Version ' + ready + ' is downloaded. Restart Trexpanda to finish (takes a few seconds).';
+}
+async function checkUpdates() {
+  const b = $('btn-check-updates'); const st = $('update-status');
+  b.disabled = true; b.textContent = 'Checking…';
+  const r = (window.api.checkUpdates && await window.api.checkUpdates()) || { status: 'error' };
+  b.disabled = false; b.textContent = 'Check for updates';
+  const msg = {
+    latest: "You're up to date (version " + r.current + ').',
+    downloading: 'Version ' + r.version + ' is available and downloading. You\'ll be asked to restart when it\'s ready.',
+    ready: 'Version ' + r.version + ' is downloaded. Restart Trexpanda to finish.',
+  }[r.status] || r.message || 'Could not check for updates.';
+  st.textContent = msg;
+  if (r.status === 'ready') { state.pendingUpdate = r.version; renderUpdateReady(); }
+  toast(msg, r.status === 'error' ? 'bad' : (r.status === 'latest' ? 'ok' : ''));
+}
+$('btn-check-updates').addEventListener('click', checkUpdates);
+$('btn-install-update').addEventListener('click', () => window.api.installUpdate && window.api.installUpdate());
+
+// Help menu / tray items arrive here.
+if (window.api.onMenu) window.api.onMenu((action) => {
+  if (action === 'check-updates') { showView('settings'); $('updates-card').scrollIntoView({ block: 'center' }); checkUpdates(); }
+  else if (action === 'shortcuts') openShortcuts();
+  else if (action === 'support') showView('support');
+});
 
 // ---- helpers --------------------------------------------------------------
 

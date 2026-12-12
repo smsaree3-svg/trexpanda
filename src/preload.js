@@ -12,6 +12,9 @@ contextBridge.exposeInMainWorld('api', {
   publishLibrary: (folder) => ipcRenderer.invoke('publish-library', folder),
   chooseFolder: () => ipcRenderer.invoke('choose-folder'),
   onState: (cb) => ipcRenderer.on('state', (_e, state) => cb(state)),
+  checkUpdates: () => ipcRenderer.invoke('check-updates'),
+  installUpdate: () => ipcRenderer.invoke('install-update'),
+  onMenu: (cb) => ipcRenderer.on('menu-action', (_e, action) => cb(action)),
 
   // Cloud accounts / friends / sharing. Every call funnels through one channel
   // and returns { ok, data } | { ok:false, error } so the renderer has a single

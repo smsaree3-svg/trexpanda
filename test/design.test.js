@@ -69,4 +69,21 @@ test('snippet editor offers an Insert menu for tokens and fields', () => {
   assert(/'\{\{' \+ name \+ '\}\}'/.test(renderer), 'fill-in field inserts {{name}}');
 });
 
+test('no menu bar on Windows; Check for updates in Settings and the tray', () => {
+  assert(/if \(process\.platform !== 'darwin'\) \{ Menu\.setApplicationMenu\(null\)/.test(main));
+  assert(/label: 'Check for updates…', click: \(\) => sendMenuAction\('check-updates'\)/.test(main), 'tray item');
+  assert(main.includes("ipcMain.handle('check-updates'") && main.includes("ipcMain.handle('install-update'"));
+  assert(index.includes('id="btn-check-updates"') && index.includes('id="btn-install-update"'));
+});
+
+test('update check compares versions correctly', () => {
+  const m = main.match(/function isNewerVersion[\s\S]*?\n\}/)[0];
+  const isNewerVersion = new Function(m + '; return isNewerVersion;')();
+  assert.strictEqual(isNewerVersion('0.3.27', '0.3.26'), true);
+  assert.strictEqual(isNewerVersion('0.3.26', '0.3.26'), false);
+  assert.strictEqual(isNewerVersion('0.3.10', '0.3.9'), true);
+  assert.strictEqual(isNewerVersion('v0.4.0', '0.3.99'), true);
+  assert.strictEqual(isNewerVersion('0.3.25', '0.3.26'), false);
+});
+
 console.log(`\ndesign: ${passed} passed`);

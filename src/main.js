@@ -1022,6 +1022,68 @@ function installUpdateNow() {
   }
 }
 
+/**
+ * "Check for updates" (Settings, Help menu, tray). Same channel as the automatic
+ * check; a found update downloads in the background and the result says so.
+ * Returns { status: 'latest' | 'downloading' | 'ready' | 'unavailable' | 'error', version?, message? }.
+ */
+let updateCheckInFlight = null;
+async function checkForUpdatesNow() {
+  const current = app.getVersion();
+  if (pendingUpdate) return { status: 'ready', version: pendingUpdate, current };
+  if (!app.isPackaged) return { status: 'unavailable', current, message: 'Updates are only checked in the installed app.' };
+  let autoUpdater;
+  try { ({ autoUpdater } = require('electron-updater')); } catch (_) {
+    return { status: 'unavailable', current, message: 'Updating is not available in this copy. Download the latest version from trexpanda.com.' };
+  }
+  try {
+    updateCheckInFlight = updateCheckInFlight || autoUpdater.checkForUpdates();
+    const r = await updateCheckInFlight;
+    const latest = r && r.updateInfo && r.updateInfo.version;
+    if (pendingUpdate) return { status: 'ready', version: pendingUpdate, current };
+    if (latest && isNewerVersion(latest, current)) return { status: 'downloading', version: latest, current };
+    return { status: 'latest', current };
+  } catch (err) {
+    return { status: 'error', current, message: 'Could not check for updates. Check your internet connection and try again.' };
+  } finally {
+    updateCheckInFlight = null;
+  }
+}
+
+/** True when version a (e.g. "0.3.28") is newer than b. Pre-release tags are ignored. */
+function isNewerVersion(a, b) {
+  const parse = (v) => String(v || '').replace(/^v/, '').split('-')[0].split('.').map((n) => parseInt(n, 10) || 0);
+  const x = parse(a); const y = parse(b);
+  for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); }
+  return false;
+}
+
+/** Open the main window and ask it to do something (from the menu or tray). */
+function sendMenuAction(action) {
+  createWindow();
+  const go = () => { if (win && !win.isDestroyed()) win.webContents.send('menu-action', action); };
+  if (win && win.webContents.isLoading()) win.webContents.once('did-finish-load', () => setTimeout(go, 150));
+  else go();
+}
+
+/**
+ * Windows/Linux: no File/Edit/View/Window/Help bar; it added nothing (copy,
+ * paste, undo and select-all work in text boxes without it). Check for
+ * updates lives in Settings and the tray menu. macOS keeps a minimal menu
+ * because Cmd+C / Cmd+V / Cmd+Q only work through the menu there.
+ */
+function buildAppMenu() {
+  if (process.platform !== 'darwin') { Menu.setApplicationMenu(null); return; }
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    { role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' },
+    { label: 'Help', submenu: [
+      { label: 'Check for updates…', click: () => sendMenuAction('check-updates') },
+      { label: 'Keyboard shortcuts', click: () => sendMenuAction('shortcuts') },
+      { label: 'Report a problem…', click: () => sendMenuAction('support') },
+    ] },
+  ]));
+}
+
 function refreshTrayMenu() {
   const settings = store.getSettings();
   const menu = Menu.buildFromTemplate([
@@ -1034,6 +1096,7 @@ function refreshTrayMenu() {
       click: () => { store.setSettings({ enabled: !settings.enabled }); reconcileHook(); refreshTrayMenu(); pushState(); },
     },
     { label: 'Sync team library now', click: () => syncNow() },
+    { label: 'Check for updates…', click: () => sendMenuAction('check-updates') },
     ...(pendingUpdate ? [{ type: 'separator' }, { label: `Restart to update to ${pendingUpdate}`, click: () => installUpdateNow() }] : []),
     { type: 'separator' },
     { label: 'Quit', click: () => { stopHook(); app.quit(); } },
@@ -1085,6 +1148,7 @@ function pushState() {
     team: store.getTeamCache(),
     settings: store.getSettings(),
     version: app.getVersion(),
+    pendingUpdate,
     stats,
     plan: currentPlan(),
     usage: combinedUsage(),
@@ -1145,6 +1209,9 @@ function registerIpc() {
     syncPersonal().catch(() => {}); // push this edit to the user's other devices
     return { ok: true };
   });
+
+  ipcMain.handle('check-updates', () => checkForUpdatesNow());
+  ipcMain.handle('install-update', () => { if (pendingUpdate) installUpdateNow(); return { ok: !!pendingUpdate }; });
 
   ipcMain.handle('save-settings', (_e, next) => {
     const s = next && typeof next === 'object' ? next : {};
@@ -1323,6 +1390,7 @@ if (!gotLock) {
   app.whenReady().then(() => {
     initStore();
     applyTheme(store.getSettings().theme);
+    try { buildAppMenu(); } catch (err) { console.error('Menu failed:', err); }
     try { cloud = new CloudService(storeBackend); } catch (err) { console.error('Cloud init failed:', err); cloud = null; }
     if (!cloud || !cloud.configured()) {
       // Expansion, sign-in, and the trial all require the cloud config. If a
@@ -1368,6 +1436,7 @@ if (!gotLock) {
         autoUpdater.on('update-downloaded', (info) => {
           pendingUpdate = info.version;
           refreshTrayMenu();
+          pushState(); // Settings then offers Restart to update
           if (notified) return; // once, not every check
           notified = true;
           try {
