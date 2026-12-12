@@ -142,7 +142,8 @@ class CaretLocator {
       const encoded = Buffer.from(PS_SCRIPT, 'utf16le').toString('base64');
       this.proc = this.spawnFn('powershell.exe',
         ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded],
-        { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
+        // cwd outside the install folder so the helper never holds it open
+        { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'], cwd: require('os').tmpdir() });
     } catch (_) { this.failed = true; this.proc = null; return; }
     this.proc.stdout.setEncoding('utf8');
     this.proc.stdout.on('data', (chunk) => this._onData(chunk));
