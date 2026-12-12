@@ -131,13 +131,27 @@ async function loadMyTickets() {
   $('sup-list').querySelectorAll('[data-ref]').forEach((b) => b.addEventListener('click', () => openMyTicket(b.dataset.ref)));
 }
 
-async function openMyTicket(ref) {
-  supTab('detail');
+// While a ticket is open, check for Support's replies every 15 seconds (keeps what you are typing).
+function supSig(t) { return [t.updated_at, (t.comments || []).length, t.status_label].join('|'); }
+function watchMyTicket(ref) {
+  clearInterval(SUP.poll);
+  SUP.poll = setInterval(async () => {
+    if (document.hidden || SUP.tab !== 'detail' || !SUP.current || SUP.current.ref !== ref) return;
+    const r = await cc('supportTicket', ref);
+    if (r.ok && r.data && supSig(r.data) !== supSig(SUP.current)) openMyTicket(ref, { quiet: true });
+  }, 15000);
+}
+
+async function openMyTicket(ref, opts) {
+  const quiet = opts && opts.quiet;
+  const draft = quiet && $('sup-reply') ? $('sup-reply').value : '';
+  if (!quiet) supTab('detail');
   const box = $('sup-detail-body');
-  box.innerHTML = '<div class="empty">Loading…</div>';
+  if (!quiet) box.innerHTML = '<div class="empty">Loading…</div>';
   const r = await cc('supportTicket', ref);
-  if (!r.ok) { box.innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
+  if (!r.ok) { if (!quiet) box.innerHTML = `<div class="empty">${esc(r.error)}</div>`; return; }
   const t = SUP.current = r.data;
+  watchMyTicket(ref);
   box.innerHTML = `
     <div class="toolbar"><div><h3 style="margin:0">${esc(t.title)}</h3>
       <div class="hint">${esc(t.ref)} · ${esc(SUP_KIND[t.kind] || t.kind)} · opened ${esc(supFmt(t.created_at))}</div></div>
@@ -151,6 +165,7 @@ async function openMyTicket(ref) {
     <label for="sup-reply">Add a message</label>
     <textarea id="sup-reply" placeholder="Anything else we should know?" style="min-height:80px;font-family:inherit"></textarea>
     <div class="modal-actions" style="justify-content:flex-start"><button class="primary" id="sup-reply-send">Send</button></div>`;
+  if (draft) $('sup-reply').value = draft;
   $('sup-reply-send').addEventListener('click', async () => {
     const body = $('sup-reply').value.trim(); if (!body) return;
     const s = await cc('supportComment', t.ref, body);

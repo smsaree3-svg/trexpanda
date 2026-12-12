@@ -302,6 +302,11 @@
     $('dk-search').onkeydown = function (e) { if (e.key === 'Enter') { desk.search = this.value; loadList(); } };
     on($('dk-views'), 'a', 'click', function (e, a) { e.preventDefault(); desk.view = a.dataset.v; desk.sel = {}; loadViews(); loadList(); });
     loadViews(); loadList();
+    stopLive(); clearInterval(desk.timer);
+    desk.timer = setInterval(function () {
+      if (document.hidden || location.hash.replace(/^#/, '') !== 'support' || Object.keys(desk.sel).length) return;
+      loadViews(); loadList();
+    }, 30000);
   };
   async function loadViews() {
     try {
@@ -375,8 +380,22 @@
     el.innerHTML = '<p class="muted">Loading ' + esc(ref) + '…</p>';
     try { renderTicket(await rpc('desk_ticket', { p_ref: ref })); } catch (e) { fail(el, e); }
   }
+  // Live updates: an open ticket checks for new messages every 10 seconds, the list every 30.
+  var live = { timer: null, ref: null, sig: '' };
+  function ticketSig(t) { return [t.updated_at, (t.comments || []).length, t.desk_status, t.assignee_id, t.priority].join('|'); }
+  function stopLive() { clearInterval(live.timer); live.timer = null; live.ref = null; }
+  function watchTicket(t) {
+    if (live.ref !== t.ref) { stopLive(); live.ref = t.ref; live.timer = setInterval(async function () {
+      if (document.hidden || location.hash.indexOf('#support/') !== 0) return;
+      try { var n = await rpc('desk_ticket', { p_ref: live.ref }); if (ticketSig(n) !== live.sig) { renderTicket(n); refreshBadge(); } } catch (e) {}
+    }, 10000); }
+    live.sig = ticketSig(t);
+  }
   function renderTicket(t) {
     var el = $('v-support'), mode = 'public';
+    // keep what the admin was typing when the ticket refreshes
+    var draft = $('tk-body') && $('tk-body').dataset.ref === t.ref ? { body: $('tk-body').value, internal: $('tk-comp').classList.contains('internal') } : null;
+    watchTicket(t);
     var cust = t.customer, reqName = t.requester_name || t.requester_email || 'Customer';
     function msg(who, role, when, body, extra) {
       return '<div class="m ' + esc(role) + (extra || '') + '">' + av(who, role) + '<div class="mb"><div class="meta"><b>' + esc(who) + '</b> ' + esc(fmt(when)) + '</div><div class="text">' + body + '</div></div></div>';
@@ -423,18 +442,30 @@
           : '<div class="cust">' + av(t.requester_email || '?', 'user') + '<div><b>' + esc(t.requester_name || '') + '</b><br><span class="small muted">' + esc(t.requester_email || '') + '</span></div></div><p class="muted small">No Trexpanda account for this email.</p>') +
         '<h3>Audit</h3><ul class="list small">' + (t.audit || []).slice(-8).reverse().map(function (a) { return '<li>' + esc(a.action) + ' <span class="dim">' + esc(ago(a.created_at)) + (a.actor_email ? ' · ' + esc(a.actor_email) : '') + '</span></li>'; }).join('') + '</ul></div>' +
       '</div>';
+    $('tk-body').dataset.ref = t.ref;
+    if (draft) { $('tk-body').value = draft.body; if (draft.internal) setTimeout(function () { el.querySelector('.tabs button[data-mode=internal]').click(); }, 0); }
     on(el.querySelector('.tabs'), 'button', 'click', function (e, b) {
       mode = b.dataset.mode; el.querySelectorAll('.tabs button').forEach(function (x) { x.classList.toggle('on', x === b); });
       $('tk-comp').classList.toggle('internal', mode === 'internal'); $('tk-body').placeholder = mode === 'internal' ? 'Only admins see this note.' : 'Write your reply…';
     });
     $('tk-macro').onchange = function () { if (this.value) { var b = $('tk-body'); b.value = (b.value ? b.value + '\n\n' : '') + MACROS[this.value]; this.value = ''; b.focus(); } };
+    // With text: reply (or note) and set the status. Without text: just save the status and the
+    // fields on the left, and send nothing to the customer (like Zendesk).
     function submit(stv, btn) {
-      var body = $('tk-body').value.trim(); if (!body) return toast('Write something first');
+      var body = $('tk-body').value.trim();
       $('tk-menu').hidden = true;
       busy(btn, async function () {
+        if (!body) {
+          renderTicket(await rpc('desk_update', { p_ref: t.ref, p: Object.assign(leftFields(), { desk_status: stv }) }));
+          toast('Saved as ' + ST_NAME[stv]); refreshBadge(); return;
+        }
         renderTicket(await rpc('desk_reply', { p_ref: t.ref, p_body: body, p_internal: mode === 'internal', p_status: stv }));
         toast(mode === 'internal' ? 'Note added' : 'Reply sent'); refreshBadge();
       });
+    }
+    function leftFields() {
+      return { assignee: $('tk-asg').value, ticket_type: $('tk-type').value, priority: $('tk-prio').value,
+        tags: $('tk-tags').value.split(',').map(function (x) { return x.trim(); }).filter(Boolean) };
     }
     $('tk-send').onclick = function () { submit(this.dataset.st, this); };
     $('tk-more').onclick = function (e) { e.stopPropagation(); $('tk-menu').hidden = !$('tk-menu').hidden; };
@@ -446,8 +477,7 @@
     };
     $('tk-take').onclick = function () { busy(this, async function () { renderTicket(await rpc('desk_update', { p_ref: t.ref, p: { assignee: 'me' } })); }); };
     $('tk-save').onclick = function () {
-      var p = { assignee: $('tk-asg').value, ticket_type: $('tk-type').value, priority: $('tk-prio').value, desk_status: $('tk-status').value,
-        tags: $('tk-tags').value.split(',').map(function (x) { return x.trim(); }).filter(Boolean) };
+      var p = Object.assign(leftFields(), { desk_status: $('tk-status').value });
       busy(this, async function () { renderTicket(await rpc('desk_update', { p_ref: t.ref, p: p })); toast('Saved'); refreshBadge(); });
     };
   }

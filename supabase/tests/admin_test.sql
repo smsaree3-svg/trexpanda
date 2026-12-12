@@ -293,4 +293,16 @@ end $$;
 commit;
 do $$ begin raise notice 'A10 ok: one/many codes, until-a-date, first day, search, redeem'; end $$;
 
+-- A11: the customer's status label follows the desk until engineering work starts
+do $$ declare t public.support_tickets; begin
+  select * into t from public.support_tickets where ref = current_setting('test.dref');
+  t.eng_status := 'new'; t.report_md := null;
+  t.desk_status := 'pending'; if public.support_status_label(t) <> 'Replied — waiting for you' then raise exception 'A11 FAIL: pending'; end if;
+  t.desk_status := 'solved';  if public.support_status_label(t) <> 'Solved' then raise exception 'A11 FAIL: solved'; end if;
+  t.desk_status := 'new';     if public.support_status_label(t) <> 'Received — waiting for review' then raise exception 'A11 FAIL: new'; end if;
+  t.eng_status := 'fix_ready'; t.desk_status := 'pending';
+  if public.support_status_label(t) <> 'Fix in progress' then raise exception 'A11 FAIL: pipeline wins'; end if;
+  raise notice 'A11 ok: customer status follows the desk';
+end $$;
+
 do $$ begin raise notice 'ALL ADMIN TESTS PASSED'; end $$;
