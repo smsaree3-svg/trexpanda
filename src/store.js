@@ -1,5 +1,7 @@
 'use strict';
 
+const UsageRange = require('./renderer/usage-range');
+
 /**
  * Snippet storage and merge logic.
  *
@@ -458,6 +460,7 @@ function combineUsage(local, rows = [], deviceId = '') {
     totals.savedChars += Math.max(0, Number(tt.savedChars) || 0);
     totals.typedChars += Math.max(0, Number(tt.typedChars) || 0);
     if (tt.since && (!totals.since || Date.parse(tt.since) < Date.parse(totals.since))) totals.since = tt.since;
+    UsageRange.mergeDated(totals, tt);
   };
   add(local && local.byKey, local && local.totals);
   for (const r of rows || []) {
@@ -648,6 +651,7 @@ class Store {
     u.totals.typedChars += typed;
     u.totals.savedChars += Math.max(0, out - typed);
     if (!u.totals.since) u.totals.since = isoAt(now);
+    UsageRange.recordDated(u.totals, Math.max(0, out - typed), typed, now);
     this.backend.set('usageStats', u);
     return u;
   }

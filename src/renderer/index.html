@@ -186,6 +186,7 @@
   .pill:empty { display: none !important; }
   .pill.ok { color: var(--teal); background: var(--teal-weak); border-color: var(--teal-line); }
   .pill.bad { color: var(--danger); background: var(--danger-weak); border-color: var(--danger-line); }
+  .pill.warn { color: var(--warn); background: var(--warn-weak); border-color: var(--warn-line); }
 
   /* buttons */
   button, .btn { font: inherit; font-size: 13px; font-weight: 550; cursor: pointer;
@@ -231,6 +232,10 @@
   /* One quiet strip, not four loud tiles. */
   .savings { display: grid; grid-template-columns: repeat(4, 1fr); margin-bottom: 18px;
     background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--r-lg); }
+  .savings-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+  .savings-title { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+  .savings-head select { width: auto; margin: 0; padding: 5px 30px 5px 10px; font-size: 12.5px; }
+  .savings-note { font-size: 11.5px; color: var(--muted); margin: -10px 0 14px; }
   .savings .stat { padding: 12px 16px; border-left: 1px solid var(--line); }
   .savings .stat:first-child { border-left: none; }
   .savings .stat .n { font-size: 18px; font-weight: 650; color: var(--text); letter-spacing: -0.01em; line-height: 1.2; }
@@ -254,7 +259,10 @@
   tbody tr:last-child td { border-bottom: none; }
   td code { background: var(--panel-3); padding: 2px 8px; border-radius: 6px; color: var(--text);
     font-size: 12.5px; font-weight: 550; }
-  .repl { color: var(--text-2); max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .repl { color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* "Expands to" takes whatever room is left and is cut with "…", so the
+     other columns (Uses, actions) always fit the window. */
+  td.repl { width: 100%; max-width: 0; }
   .repl .pill { padding: 2px 8px; font-size: 10px; }
   .row-actions { text-align: right; white-space: nowrap; }
   .row-actions button { margin-left: 6px; padding: 6px 11px; font-size: 12.5px; }
@@ -644,12 +652,23 @@
           </div>
         </div>
 
+        <div class="savings-head">
+          <span class="savings-title">Your time saved</span>
+          <select id="sv-range" title="Show the figures for this period">
+            <option value="7d">Last 7 days</option>
+            <option value="30d">Last 30 days</option>
+            <option value="month">This month</option>
+            <option value="12m">Last 12 months</option>
+            <option value="all" selected>Lifetime</option>
+          </select>
+        </div>
         <div class="savings" id="savings">
           <div class="stat"><div class="n hl" id="sv-time">0 min</div><div class="l">Time saved typing</div></div>
           <div class="stat"><div class="n" id="sv-exp">0</div><div class="l">Expansions</div></div>
           <div class="stat"><div class="n" id="sv-words">0</div><div class="l">Words you didn't type</div></div>
           <div class="stat"><div class="n"><input type="number" id="sv-wpm" min="5" max="200" step="1" value="35" /> <span style="font-size:13px;color:var(--muted)">WPM</span></div><div class="l">Your typing speed (used for the estimate)</div></div>
         </div>
+        <div class="savings-note" id="sv-note" style="display:none"></div>
 
         <input type="file" id="import-input" accept=".csv,text/csv" style="display:none" />
         <span id="import-status" class="pill" style="display:none;margin-bottom:12px"></span>
@@ -1204,6 +1223,7 @@
 <!-- TOAST: short result messages ("Snippet saved") -->
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+<script src="usage-range.js"></script>
 <script src="renderer.js"></script>
 <script src="support.js"></script>
 </body>

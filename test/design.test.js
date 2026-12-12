@@ -94,4 +94,17 @@ test('red is only for errors: plan reminders are info/warn; no "sync error" with
   assert(renderer.includes("if (!(state.settings && state.settings.teamSource))"));
 });
 
+test('snippets table fits the window: "Expands to" shrinks, Uses stays visible', () => {
+  const html = read('renderer/index.html');
+  assert.match(html, /td\.repl \{ width: 100%; max-width: 0; \}/);
+  assert.doesNotMatch(html, /\.repl \{[^}]*max-width: 420px/);
+});
+
+test('support form: any description is accepted, a missing one is a nudge (not red)', () => {
+  const js = read('renderer/support.js');
+  assert.doesNotMatch(js, /description\.length < 5/);
+  assert.match(js, /if \(!description\) \{ supMsg\('.*', 'warn'\)/);
+  assert.match(read('renderer/index.html'), /\.pill\.warn \{/);
+});
+
 console.log(`\ndesign: ${passed} passed`);

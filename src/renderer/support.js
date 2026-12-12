@@ -100,8 +100,10 @@ async function previewDiagnostics() {
 async function submitTicket() {
   const title = $('sup-title').value.trim();
   const description = $('sup-desc').value.trim();
-  if (title.length < 3) { supMsg('Add a short title.', 'bad'); $('sup-title').focus(); return; }
-  if (description.length < 5) { supMsg('Tell us what happened.', 'bad'); $('sup-desc').focus(); return; }
+  // Only what the server needs: a title of 3+ characters and some description.
+  // Missing input is a nudge (amber), not an error (red).
+  if (title.length < 3) { supMsg('Add a title of at least 3 characters.', 'warn'); $('sup-title').focus(); return; }
+  if (!description) { supMsg('Describe what happened (a few words is fine).', 'warn'); $('sup-desc').focus(); return; }
   const btn = $('sup-submit'); btn.disabled = true; btn.textContent = 'Sending…'; supMsg('');
   const r = await cc('supportSubmit', {
     kind: $('sup-kind').value, title, description, steps: $('sup-steps').value.trim(),

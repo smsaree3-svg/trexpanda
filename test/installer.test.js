@@ -20,9 +20,25 @@ test('custom app-running check replaces the default one', () => {
 test('force-closes the whole process tree', () => {
   assert.match(nsh, /taskkill \/f \/t \/im "\$\{APP_EXECUTABLE_FILENAME\}"/);
 });
-test('also closes anything still running from the install folder', () => {
-  assert.match(nsh, /ExecutablePath\.StartsWith\(\$\$d/);
-  assert.match(nsh, /\$\$d = '\$INSTDIR\\'/);
+const ps1 = fs.readFileSync(path.join(root, 'build', 'trex-close.ps1'), 'utf8');
+test('installer embeds and runs the close script with the install folder', () => {
+  assert.match(nsh, /File "\/oname=\$PLUGINSDIR\\trex-close\.ps1" "\$\{BUILD_RESOURCES_DIR\}\\trex-close\.ps1"/);
+  assert.match(nsh, /-File "\$PLUGINSDIR\\trex-close\.ps1" -InstDir "\$INSTDIR"/);
+});
+test('close script closes Trexpanda by name and anything in the install folder, never the installer', () => {
+  assert.match(ps1, /\$_.Name -like 'trexpanda\*\.exe'/);
+  assert.match(ps1, /-notlike '\*setup\*'/);
+  assert.match(ps1, /ExecutablePath\.StartsWith\(\$dir \+ '\\'/);
+  assert.match(ps1, /\$_.ProcessId -ne \$parent/);
+});
+test('if a process survives, asks Windows once for admin rights (not every round)', () => {
+  assert.match(ps1, /-Verb RunAs/);
+  assert.strictEqual((nsh.match(/ -Elevate`/g) || []).length, 1);
+  assert.match(nsh, /\$\{if\} \$R1 == 2/);
+});
+test('log holds process names and ids only', () => {
+  assert.match(ps1, /trexpanda-install\.log/);
+  assert.doesNotMatch(ps1, /CommandLine/);
 });
 test('retries for a while before asking the user', () => {
   assert.match(nsh, /\$\{if\} \$R1 < 10/);
