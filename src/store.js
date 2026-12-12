@@ -582,32 +582,51 @@ class Store {
   }
 
   /**
-   * Snippet ids are unique across ALL accounts on the server. When a different
-   * account signs in on this computer, give the local snippets fresh ids so
-   * they become this account's (uploading the old ids would be rejected and
-   * break sync). Returns true if the snippets were re-keyed.
+   * Keep each account's snippets apart on a shared computer.
+   *
+   * The first account to sign in keeps the snippets already on this computer.
+   * When a DIFFERENT account signs in, the previous account's snippets (and
+   * their deletion records, use counts, created dates, library subscriptions and
+   * cached plan) are put aside under that account's id, and the new account gets
+   * its own saved set back, or an empty one. Its cloud copy then arrives with the
+   * next sync. Nothing is copied between accounts, and nothing is lost: signing
+   * back in as the first account brings its snippets back.
+   *
+   * Returns true if the account on this computer changed.
    */
   adoptForAccount(uid) {
     if (!uid) return false;
     const owner = this.backend.get('personalOwner', null);
-    let changed = false;
-    if (owner && owner !== uid) {
-      const iso = isoAt(Date.now());
-      const idMap = {};
-      const list = this.getPersonal().map((s) => {
-        if (!s || typeof s !== 'object') return s;
-        const id = genSnippetId();
-        if (s.id) idMap[s.id] = id;
-        return { ...s, id, updatedAt: iso };
-      });
-      this.backend.set('personalSnippets', list);
-      this.rekeyLocalMeta(idMap);
-      this.resetUsageStats(); // the previous account's usage isn't this account's
-      this.setSnippetTombstones([]);
-      changed = true;
-    }
-    if (owner !== uid) this.backend.set('personalOwner', uid);
-    return changed;
+    if (owner === uid) return false;
+    if (!owner) { this.backend.set('personalOwner', uid); return false; }
+
+    const stash = { ...(this.backend.get('accountStash', null) || {}) };
+    const settings = this.getSettings();
+    stash[owner] = {
+      personalSnippets: this.backend.get('personalSnippets', []),
+      snippetTombstones: this.getSnippetTombstones(),
+      usageStats: this.backend.get('usageStats', null),
+      snippetCreated: this.backend.get('snippetCreated', {}),
+      cloudSubscriptions: settings.cloudSubscriptions || [],
+      publishToCloud: !!settings.publishToCloud,
+      planRaw: this.backend.get('planRaw', null),
+      savedAt: isoAt(Date.now()),
+    };
+    const mine = stash[uid] || {};
+    delete stash[uid];
+    this.backend.set('personalSnippets', Array.isArray(mine.personalSnippets) ? mine.personalSnippets : []);
+    this.setSnippetTombstones(Array.isArray(mine.snippetTombstones) ? mine.snippetTombstones : []);
+    this.backend.set('usageStats', mine.usageStats || null);
+    this.backend.set('snippetCreated', mine.snippetCreated || {});
+    this.backend.set('planRaw', mine.planRaw || null);
+    this.backend.set('cloudSnippets', []);
+    this.setSettings({
+      cloudSubscriptions: Array.isArray(mine.cloudSubscriptions) ? mine.cloudSubscriptions : [],
+      publishToCloud: !!mine.publishToCloud,
+    });
+    this.backend.set('accountStash', stash);
+    this.backend.set('personalOwner', uid);
+    return true;
   }
 
   /** Overwrite personal snippets + tombstones with a merged sync result (raw). */

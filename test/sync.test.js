@@ -289,19 +289,37 @@ test('mergeSnippetsForSync: same trigger under two ids collapses to the cloud id
   assert.strictEqual(gm.replacement, 'Good morning team!'); // cloud was newer
 });
 
-test('Store.adoptForAccount re-keys snippets only when a different account signs in', () => {
-  const data = { personalSnippets: [{ id: '11111111-1111-4111-8111-111111111111', trigger: ',a', replacement: 'A' }],
-    snippetTombstones: [{ id: '33333333-3333-4333-8333-333333333333', deletedAt: '2026-10-01T00:00:00.000Z' }] };
+test('Store.adoptForAccount: a second account never sees the first account\'s snippets, and nothing is lost', () => {
+  const A1 = '11111111-1111-4111-8111-111111111111';
+  const data = { personalSnippets: [{ id: A1, trigger: ',a', replacement: 'A' }],
+    snippetTombstones: [{ id: '33333333-3333-4333-8333-333333333333', deletedAt: '2026-10-01T00:00:00.000Z' }],
+    planRaw: { subscriptionStatus: 'active' } };
   const store = new Store({ get: (k, d) => (k in data ? data[k] : d), set: (k, v) => { data[k] = v; } });
-  assert.strictEqual(store.adoptForAccount('user-a'), false); // first account: keep as-is
-  assert.strictEqual(store.getPersonal()[0].id, '11111111-1111-4111-8111-111111111111');
+  store.setSettings({ cloudSubscriptions: ['lib-a'] });
+  assert.strictEqual(store.adoptForAccount('user-a'), false); // first account keeps what's here
+  assert.strictEqual(store.getPersonal()[0].id, A1);
   assert.strictEqual(store.adoptForAccount('user-a'), false);
+
   assert.strictEqual(store.adoptForAccount('user-b'), true);
-  assert.notStrictEqual(store.getPersonal()[0].id, '11111111-1111-4111-8111-111111111111');
+  assert.deepStrictEqual(store.getPersonal(), [], 'B starts empty: no copy of A\'s snippets');
   assert.strictEqual(store.getSnippetTombstones().length, 0);
+  assert.strictEqual(store.getPlanRaw(), null, 'B does not inherit A\'s plan');
+  assert.deepStrictEqual(store.getSettings().cloudSubscriptions, []);
+  assert(!JSON.stringify(data.personalSnippets).includes(',a'));
+  store.setPersonal([{ trigger: ',b', replacement: 'B' }]);
+
+  assert.strictEqual(store.adoptForAccount('user-a'), true);
+  assert.strictEqual(store.getPersonal().length, 1);
+  assert.strictEqual(store.getPersonal()[0].id, A1, 'A gets its own snippets back, same ids');
+  assert.strictEqual(store.getSnippetTombstones().length, 1);
+  assert.deepStrictEqual(store.getPlanRaw(), { subscriptionStatus: 'active' });
+  assert.deepStrictEqual(store.getSettings().cloudSubscriptions, ['lib-a']);
+
+  assert.strictEqual(store.adoptForAccount('user-b'), true);
+  assert.deepStrictEqual(store.getPersonal().map((s) => s.trigger), [',b'], 'B gets its own back too');
 });
 
-test('usage stats count uses per snippet and characters saved, and survive an account re-key', () => {
+test('usage stats count uses per snippet and characters saved, and stay with their account', () => {
   const data = {};
   const store = new Store({ get: (k, d) => (k in data ? data[k] : d), set: (k, v) => { data[k] = v; } });
   store.setPersonal([{ trigger: ';addr', replacement: '221 Market Street, Suite 400' }]);
@@ -318,10 +336,12 @@ test('usage stats count uses per snippet and characters saved, and survive an ac
   const created = store.ensureSnippetCreated();
   assert.ok(created[id]);
   store.adoptForAccount('a'); store.adoptForAccount('b');
-  const nid = store.getPersonal()[0].id;
-  assert.notStrictEqual(nid, id);
+  assert.strictEqual(store.getPersonal().length, 0);
   assert.strictEqual(store.getUsageStats().totals.expansions, 0); // other account: usage starts fresh
-  assert.strictEqual(store.getSnippetCreated()[nid], created[id]);
+  store.adoptForAccount('a');
+  assert.strictEqual(store.getPersonal()[0].id, id);
+  assert.strictEqual(store.getUsageStats().totals.expansions, 3, 'A\'s usage comes back');
+  assert.strictEqual(store.getSnippetCreated()[id], created[id]);
 });
 
 test('combineUsage adds counts across devices and ignores this device\'s stale cloud row', () => {

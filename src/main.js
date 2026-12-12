@@ -562,6 +562,8 @@ async function syncCloud() {
   try {
     const st = await cloud.status();
     signedIn = st.signedIn;
+    // Switch to this account's own snippets BEFORE anything is published.
+    if (signedIn && st.user && store.adoptForAccount(st.user.id)) { rebuildEngine(); pushState(); }
   } catch (_) {
     // Offline: keep friends' shared snippets cached and try again later.
     return { ok: false, error: 'Cloud unreachable.' };
@@ -606,7 +608,9 @@ async function syncPersonal() {
   if (!st || !st.signedIn) return { ok: false, error: 'Not signed in.' };
   try {
     store.ensurePersonalIds(); // older snippets have no id and would never upload
-    store.adoptForAccount(st.user && st.user.id); // a different account signed in
+    // A different account signed in: put the previous account's snippets aside
+    // and load this account's own, so nothing crosses between accounts.
+    if (store.adoptForAccount(st.user && st.user.id)) { rebuildEngine(); pushState(); }
     const remote = await cloud.pullSnippets();
     const merged = mergeSnippetsForSync({
       live: store.getPersonal(),

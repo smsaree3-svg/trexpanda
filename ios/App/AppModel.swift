@@ -237,13 +237,13 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// Snippet ids are unique across ALL accounts on the server, so another
-    /// account's ids can't be uploaded here. When a different account signs in,
-    /// give the snippets on this iPhone fresh ids (they become this account's).
+    /// Snippets on this iPhone belong to the account that synced them. When a
+    /// DIFFERENT account signs in, start it clean (its own snippets arrive from
+    /// the cloud), so one person's snippets are never shown to or uploaded into
+    /// someone else's account. Same rule as the Android app.
     private func adoptLocalSnippetsIfAccountChanged() {
         guard let uid = auth.userId, let last = Self.lastSyncedUser, last != uid else { return }
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
-        snippets = snippets.map { var s = $0; s.id = UUID().uuidString.lowercased(); s.updatedAt = now; return s }
+        snippets = []
         tombstones = []
         UsageLog.reset() // another account's usage isn't this account's
         persist()
