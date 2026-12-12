@@ -783,23 +783,54 @@
   };
 
   // ---------- Emails ----------
+  var EMAIL_NAMES = {
+    welcome: ['Welcome', 'When someone confirms their account'], trial_5_days: ['Trial: 5 days left', 'Five days before the free trial ends'],
+    trial_last_day: ['Trial: last day', 'On the last day of the free trial'], monthly_summary: ['Monthly summary', 'Start of each month: how much time Trexpanda saved them'],
+    coupon_active: ['Code activated', 'After someone redeems a Pro code'], launch_gift: ['Launch gift', 'Pro given as a launch gift'],
+    password_changed: ['Password changed', 'Security notice after a password change'], email_changed_old: ['Email changed (old address)', 'Security notice to the old address'],
+    email_changed_new: ['Email changed (new address)', 'Confirmation to the new address'], ticket_received: ['Ticket received', 'Confirms we got their support request'],
+    ticket_reply: ['Support reply', 'Your public reply on a ticket'], ticket_alert: ['New ticket alert', 'Tells the support inbox about a new ticket'],
+    newsletter: ['Newsletter', 'Sent from "Send an email"'],
+  };
+  function emailName(k) { return (EMAIL_NAMES[k] || [String(k || '').replace(/_/g, ' ')])[0]; }
+  function emailWhy(k) { return (EMAIL_NAMES[k] || [0, ''])[1]; }
+  // Turn a sending error into plain words.
+  function emailError(e) {
+    e = String(e || '');
+    if (/too many times|quota|limit/i.test(e)) return 'The daily sending limit was reached. It will be tried again automatically.';
+    if (/invalid.*(email|address)|recipient/i.test(e)) return 'The email address doesn\'t work.';
+    if (/timed? ?out|network|fetch/i.test(e)) return 'A connection problem. It will be tried again.';
+    return e ? 'Couldn\'t send: ' + e : 'Couldn\'t send.';
+  }
+  var STATUS_WORDS = { sent: ['Sent', 'good'], failed: ['Failed', 'bad'], queued: ['Waiting to send', 'blue'], sending: ['Sending', 'blue'], held: ['On hold', 'warn'], cancelled: ['Cancelled', ''] };
+  function emailStatus(s) { var w = STATUS_WORDS[s] || [s, '']; return pill(w[0], w[1]); }
+  // The preview loads the logo from this site, so it also shows before the site is live.
+  function previewHtml(html) { return html.split('https://trexpanda.com/icon.png').join(window.TX_PREVIEW_LOGO || (location.origin + '/icon.png')); }
   RENDER.emails = async function () {
     var el = $('v-emails');
-    var kinds = TrexEmails.kinds;
-    el.innerHTML = sectionHead('Emails', 'What Trexpanda sent, and what every email looks like.', '<button class="btn" id="em-refresh">Refresh</button>') +
-      '<div class="grid g2"><div class="card"><h2>Recent emails</h2><div class="tablewrap" id="em-list"><p class="muted" style="padding:12px">Loading…</p></div></div>' +
-      '<div class="card"><h2>Preview</h2><div class="row"><select id="em-kind" style="width:auto">' + kinds.map(function (k) { return '<option>' + esc(k) + '</option>'; }).join('') + '</select><span class="small muted" id="em-subj"></span></div>' +
-      '<iframe class="preview" id="em-frame" sandbox title="Email preview" style="margin-top:8px"></iframe></div></div>';
+    var kinds = TrexEmails.kinds.filter(function (k) { return k !== 'newsletter'; });
+    el.innerHTML = sectionHead('Emails', 'Trexpanda emails people by itself: a welcome, trial reminders, support replies and security notices. ' +
+        'Here you can check that an email reached someone, send a failed one again, and see what each email looks like.', '<button class="btn" id="em-refresh">Refresh</button>') +
+      '<div class="card"><h2>Sent recently</h2><p class="help">Newest first. "Waiting to send" goes out within a few minutes.</p><div class="tablewrap" id="em-list" style="max-height:420px"><p class="muted" style="padding:12px">Loading…</p></div></div>' +
+      '<div class="card"><h2>What each email looks like</h2><p class="help">Pick an email to see it with sample details. Customers get the same design with their own name and numbers.</p>' +
+        '<div class="row"><select id="em-kind" style="width:auto">' + kinds.map(function (k) { return '<option value="' + esc(k) + '">' + esc(emailName(k)) + '</option>'; }).join('') + '</select>' +
+        '<span class="small muted" id="em-why"></span></div><p class="small" id="em-subj" style="margin:8px 0"></p>' +
+        '<iframe class="preview" id="em-frame" sandbox title="Email preview"></iframe></div>';
     $('em-refresh').onclick = function () { RENDER.emails(); };
-    function pv() { var k = $('em-kind').value; var r = TrexEmails.render(k, JSON.parse(JSON.stringify(TrexEmails.samples[k] || {}))); $('em-subj').textContent = 'Subject: ' + r.subject; $('em-frame').srcdoc = r.html; }
+    function pv() {
+      var k = $('em-kind').value, r = TrexEmails.render(k, JSON.parse(JSON.stringify(TrexEmails.samples[k] || {})));
+      $('em-why').textContent = 'Sent: ' + emailWhy(k).charAt(0).toLowerCase() + emailWhy(k).slice(1) + '.';
+      $('em-subj').innerHTML = '<b>Subject:</b> ' + esc(r.subject); $('em-frame').srcdoc = previewHtml(r.html);
+    }
     $('em-kind').onchange = pv; pv();
     try {
       var rows = await rpc('admin_email_log', { p_limit: 300 });
-      $('em-list').innerHTML = rows.length ? '<table><thead><tr><th>Email</th><th>To</th><th>Status</th><th>When</th><th></th></tr></thead><tbody>' + rows.map(function (q) {
-        return '<tr><td>' + esc(q.kind) + '</td><td>' + esc(q.to) + '</td><td>' + pill(q.status, q.status === 'sent' ? 'good' : q.status === 'failed' ? 'bad' : '') + (q.error ? '<br><span class="small dim">' + esc(q.error) + '</span>' : '') + '</td>' +
-          '<td class="nowrap">' + esc(ago(q.sent_at || q.created_at)) + '</td><td>' + (q.status === 'failed' ? '<button class="btn small" data-id="' + q.id + '">Retry</button>' : '') + '</td></tr>';
-      }).join('') + '</tbody></table>' : '<p class="muted" style="padding:12px">Nothing sent yet.</p>';
-      on($('em-list'), 'button[data-id]', 'click', function (e, b) { busy(b, async function () { await rpc('admin_email_retry', { p_id: Number(b.dataset.id) }); toast('Will retry'); RENDER.emails(); }); });
+      $('em-list').innerHTML = rows.length ? '<table><thead><tr><th>Email</th><th>Sent to</th><th style="min-width:220px">Result</th><th>When</th><th></th></tr></thead><tbody>' + rows.map(function (q) {
+        return '<tr><td><b>' + esc(emailName(q.kind)) + '</b></td><td>' + esc(q.to) + '</td><td>' + emailStatus(q.status) +
+          (q.status === 'failed' ? '<br><span class="small muted">' + esc(emailError(q.error)) + '</span>' : '') + '</td>' +
+          '<td class="nowrap">' + esc(ago(q.sent_at || q.created_at)) + '</td><td class="nowrap">' + (q.status === 'failed' ? '<button class="btn small" data-id="' + q.id + '">Send again</button>' : '') + '</td></tr>';
+      }).join('') + '</tbody></table>' : '<p class="muted" style="padding:12px">No emails sent yet.</p>';
+      on($('em-list'), 'button[data-id]', 'click', function (e, b) { busy(b, async function () { await rpc('admin_email_retry', { p_id: Number(b.dataset.id) }); toast('It will be sent again in a few minutes'); RENDER.emails(); }); });
     } catch (e) { $('em-list').innerHTML = '<p class="msg bad" style="padding:12px">' + esc(e.message) + '</p>'; }
   };
 
@@ -821,19 +852,21 @@
   var draftId = null;
   RENDER.send = async function () {
     var el = $('v-send');
-    el.innerHTML = sectionHead('Send an email', 'A newsletter to everyone who chose "Tips, news and offers". About 80 an hour go out, so big sends take a while.') +
-      '<div class="grid g2"><div class="card"><p id="sd-aud" class="muted">Counting people…</p>' +
+    el.innerHTML = sectionHead('Send an email', 'Write one email, like news or a tip, and send it to every customer who said yes to "Tips, news and offers". ' +
+        'People who said no never get it, and every email has an unsubscribe link.') +
+      '<div class="grid g2"><div class="card"><h2>Write it</h2><ol class="steps small" style="margin:6px 0 4px"><li>Write a subject and a message.</li><li>Click <b>Send a test to me</b> and check it in your inbox.</li><li>Click <b>Send to everyone</b>. About 80 go out each hour, so a big send takes a while. You can pause it.</li></ol>' +
+        '<p id="sd-aud" class="pill blue" style="margin:8px 0 0">Counting people…</p>' +
         '<label for="sd-subj">Subject</label><input id="sd-subj" maxlength="200">' +
         '<label for="sd-body">Message</label><textarea id="sd-body" style="min-height:220px" placeholder="Hi {first_name},&#10;&#10;…"></textarea>' +
         '<p class="small muted">Blank lines start a new paragraph. {first_name} becomes the person\'s first name.</p>' +
         '<div class="actions"><button class="btn" id="sd-preview">Preview</button><button class="btn" id="sd-test">Send a test to me</button><button class="btn primary" id="sd-send">Send to everyone…</button></div><p class="msg" id="sd-msg"></p></div>' +
-      '<div class="card"><h2>Preview</h2><iframe class="preview" id="sd-frame" sandbox title="Newsletter preview"></iframe></div></div>' +
-      '<div class="card"><h2>Sent and drafts</h2><div class="tablewrap" id="sd-list"></div></div>';
+      '<div class="card"><h2>Preview</h2><p class="help">Updates as you type. This is what people will see.</p><iframe class="preview" id="sd-frame" sandbox title="Newsletter preview"></iframe></div></div>' +
+      '<div class="card"><h2>Earlier emails and drafts</h2><p class="help">Emails you sent from here, and drafts you saved by sending a test.</p><div class="tablewrap" id="sd-list"></div></div>';
     var aud = 0;
-    rpc('admin_campaign_audience').then(function (n) { aud = n; $('sd-aud').textContent = num(n) + ' people get "Tips, news and offers".'; }, function (e) { $('sd-aud').textContent = e.message; });
+    rpc('admin_campaign_audience').then(function (n) { aud = n; $('sd-aud').textContent = 'It will go to ' + num(n) + (n === 1 ? ' person' : ' people'); }, function (e) { $('sd-aud').textContent = e.message; });
     function preview() {
-      var r = TrexEmails.render('newsletter', { first_name: me.email.split('@')[0], prefs_token: 'preview', campaign_subject: $('sd-subj').value || '(subject)', campaign_body: $('sd-body').value || '' });
-      $('sd-frame').srcdoc = r.html;
+      var r = TrexEmails.render('newsletter', { first_name: me.email.split('@')[0], prefs_token: 'preview', campaign_subject: $('sd-subj').value || 'Your subject appears here', campaign_body: $('sd-body').value || 'Hi {first_name},\n\nYour message appears here as you type.' });
+      $('sd-frame').srcdoc = previewHtml(r.html);
     }
     async function saveDraft() {
       var s = $('sd-subj').value.trim(), b = $('sd-body').value.trim();
@@ -842,6 +875,7 @@
       return draftId;
     }
     $('sd-preview').onclick = preview;
+    var pvT; $('sd-subj').oninput = $('sd-body').oninput = function () { clearTimeout(pvT); pvT = setTimeout(preview, 250); };
     $('sd-test').onclick = function () { busy(this, async function () { await rpc('admin_campaign_test', { p_id: await saveDraft() }); preview(); say('sd-msg', 'A test is on its way to ' + me.email + ' (subject starts with [Test]).', 'good'); loadCampaigns(); }); };
     $('sd-send').onclick = async function () {
       var btn = this;
@@ -859,14 +893,16 @@
     var box = $('sd-list');
     try {
       var rows = await rpc('admin_campaigns');
-      box.innerHTML = rows.length ? '<table><thead><tr><th>Subject</th><th>Status</th><th>People</th><th>Sent</th><th>Waiting</th><th>Failed</th><th>Started</th><th></th></tr></thead><tbody>' + rows.map(function (c) {
-        return '<tr><td>' + esc(c.subject) + '</td><td>' + pill(c.status, c.status === 'done' ? 'good' : c.status === 'sending' ? 'blue' : c.status === 'paused' ? 'warn' : '') + '</td><td>' + num(c.recipients) + '</td><td>' + num(c.sent) + '</td><td>' + num(c.waiting) + '</td><td>' + num(c.failed) + '</td>' +
+      var CW = { draft: ['Draft', ''], sending: ['Sending', 'blue'], paused: ['Paused', 'warn'], done: ['Sent', 'good'], cancelled: ['Cancelled', ''] };
+      box.innerHTML = rows.length ? '<table><thead><tr><th>Subject</th><th>Status</th><th>To</th><th>Sent</th><th>Still to send</th><th>Failed</th><th>Started</th><th></th></tr></thead><tbody>' + rows.map(function (c) {
+        var w = CW[c.status] || [c.status, ''];
+        return '<tr><td>' + esc(c.subject) + '</td><td>' + pill(w[0], w[1]) + '</td><td>' + num(c.recipients) + '</td><td>' + num(c.sent) + '</td><td>' + num(c.waiting) + '</td><td>' + num(c.failed) + '</td>' +
           '<td class="nowrap">' + esc(fmt(c.started_at) || '-') + '</td><td class="nowrap">' +
           (c.status === 'draft' ? '<button class="btn small" data-edit="' + c.id + '">Edit</button> ' : '') +
           (c.status === 'sending' ? '<button class="btn small" data-c="pause" data-id="' + c.id + '">Pause</button> ' : '') +
           (c.status === 'paused' ? '<button class="btn small" data-c="resume" data-id="' + c.id + '">Resume</button> ' : '') +
           (['draft', 'sending', 'paused'].indexOf(c.status) >= 0 ? '<button class="btn small ghost-danger" data-c="cancel" data-id="' + c.id + '">Cancel</button>' : '') + '</td></tr>';
-      }).join('') + '</tbody></table>' : '<p class="muted" style="padding:12px">Nothing yet.</p>';
+      }).join('') + '</tbody></table>' : '<p class="muted" style="padding:12px">You haven\'t sent one yet.</p>';
       on(box, 'button[data-c]', 'click', function (e, b) { busy(b, async function () { await rpc('admin_campaign_control', { p_id: Number(b.dataset.id), p_action: b.dataset.c }); loadCampaigns(); }); });
       on(box, 'button[data-edit]', 'click', function (e, b) {
         var c = rows.find(function (x) { return String(x.id) === b.dataset.edit; }); draftId = c.id; $('sd-subj').value = c.subject; $('sd-body').value = c.body; $('sd-preview').click();
