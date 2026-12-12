@@ -167,6 +167,21 @@
   };
   async function setPassword(pass) { await authCall('user', { password: pass }, 'PUT'); }
 
+  // Google sign-in: the auth server sends the person back here with the session in the address (#access_token=…).
+  $('b-google').onclick = function () {
+    location.href = URL_ + '/auth/v1/authorize?provider=google&redirect_to=' + encodeURIComponent(location.origin + location.pathname);
+  };
+  function takeRedirect() {
+    var h = location.hash.slice(1);
+    if (!/(^|&)(access_token|error_description)=/.test(h)) return;
+    var q = new URLSearchParams(h);
+    history.replaceState(null, '', location.pathname);
+    if (q.get('access_token')) {
+      keep({ access_token: q.get('access_token'), refresh_token: q.get('refresh_token'), expires_in: Number(q.get('expires_in')) || 3600 }, true);
+      session.email = claims().email || ''; save(session);
+    } else say('m-signin', q.get('error_description') || 'Google sign-in didn\'t finish.', 'bad');
+  }
+
   async function verify(code, msgId) {
     var ch = await authCall('factors/' + factorId + '/challenge', {});
     keep(await authCall('factors/' + factorId + '/verify', { challenge_id: ch.id, code: code }));
@@ -991,5 +1006,6 @@
     try { draw(await rpc('admin_list_admins')); } catch (e) { fail(el, e); }
   };
 
+  takeRedirect();
   if (!checkTimeout()) route();
 })();
