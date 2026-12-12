@@ -1,5 +1,10 @@
 -- Two-step sign-in, enforced by the database (2026-12-12).
 --
+-- WAIT BEFORE APPLYING: the Android and iPhone apps do not ask for the
+-- authenticator code yet. Once this is applied, an account with two-step on
+-- that signs in on a phone gets an aal1 session and sees no data. Apply it
+-- only after the phone apps can enter the code.
+--
 -- The desktop app lets people turn on two-step sign-in with an authenticator app
 -- (Supabase TOTP factors). The app already asks for the 6-digit code, but a
 -- password alone still gives a session at assurance level aal1, which could
