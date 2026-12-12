@@ -1498,10 +1498,17 @@ async function doGoogle() {
   const original = btn.innerHTML;
   btn.disabled = true;
   btn.textContent = 'Opening your browser… complete sign-in there';
+  $('google-wait').style.display = 'block';
   const res = await cc('signInWithGoogle');
   btn.disabled = false;
   btn.innerHTML = original;
-  if (!res.ok) { authError(res.error || 'Google sign-in failed.'); return; }
+  $('google-wait').style.display = 'none';
+  if (!res.ok) {
+    const timedOut = /timed out/i.test(res.error || '');
+    authError(res.error || 'Google sign-in failed.', timedOut ? 'info' : undefined);
+    return;
+  }
+  if (res.data && res.data.cancelled) return;
   await refreshCloud();
   if (res.data && res.data.needsTwoStep) { $('ts-code').focus(); return; }
   afterSignIn();
@@ -1960,6 +1967,7 @@ function maybeShowTour() {
 document.querySelectorAll('#auth-panel .authtab').forEach((t) =>
   t.addEventListener('click', () => setAuthMode(t.dataset.auth)));
 $('btn-google').addEventListener('click', doGoogle);
+$('btn-google-cancel').addEventListener('click', () => { cc('cancelGoogleSignIn'); });
 $('btn-signin').addEventListener('click', doSignIn);
 $('btn-forgot').addEventListener('click', doForgotPassword);
 $('btn-signup').addEventListener('click', doSignUp);

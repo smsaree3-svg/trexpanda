@@ -180,4 +180,72 @@ test('export is free for everyone', () => {
   assert(!/Export is a Pro feature/.test(renderer));
 });
 
+test('Google sign-in can be cancelled after the browser is closed', async () => {
+  const { loopbackOAuth } = require('../src/cloud/oauth');
+  const client = { auth: { signInWithOAuth: async () => ({ data: { url: 'https://example.test/auth' }, error: null }) } };
+  const ref = {};
+  let opened = false;
+  const p = loopbackOAuth({ client, provider: 'google', port: 0, openExternal: () => { opened = true; }, cancelRef: ref });
+  await new Promise((r) => setTimeout(r, 50));
+  assert(opened && typeof ref.cancel === 'function');
+  ref.cancel();
+  await assert.rejects(p, (e) => e.cancelled === true);
+});
+
+test('Google sign-in times out with a friendly message', async () => {
+  const { loopbackOAuth } = require('../src/cloud/oauth');
+  const client = { auth: { signInWithOAuth: async () => ({ data: { url: 'https://example.test/auth' }, error: null }) } };
+  await assert.rejects(loopbackOAuth({ client, provider: 'google', port: 0, openExternal: () => {}, timeoutMs: 30 }),
+    (e) => e.timedOut === true && /try again/.test(e.message));
+});
+
+test('Google sign-in takes over the port from an earlier sign-in that is still waiting', async () => {
+  const { loopbackOAuth } = require('../src/cloud/oauth');
+  const client = { auth: { signInWithOAuth: async () => ({ data: { url: 'https://example.test/auth' }, error: null }) } };
+  const port = 18765 + Math.floor(Math.random() * 500);
+  const ref2 = {};
+  const old = loopbackOAuth({ client, provider: 'google', port, openExternal: () => {} });
+  await new Promise((r) => setTimeout(r, 50));
+  const fresh = loopbackOAuth({ client, provider: 'google', port, openExternal: () => {}, cancelRef: ref2 });
+  await assert.rejects(old, (e) => e.cancelled === true);
+  await new Promise((r) => setTimeout(r, 500));
+  ref2.cancel();
+  await assert.rejects(fresh, (e) => e.cancelled === true, 'the new sign-in got the port');
+});
+
+test('Google sign-in: a port held by something else gives a plain message, not a port number', async () => {
+  const http = require('http');
+  const { loopbackOAuth, PORT_BUSY_MESSAGE } = require('../src/cloud/oauth');
+  const other = http.createServer((q, r) => { r.writeHead(404); r.end(); });
+  await new Promise((r) => other.listen(0, 'localhost', r));
+  const port = other.address().port;
+  const client = { auth: { signInWithOAuth: async () => ({ data: { url: 'https://example.test/auth' }, error: null }) } };
+  await assert.rejects(loopbackOAuth({ client, provider: 'google', port, openExternal: () => {} }),
+    (e) => e.portBusy === true && e.message === PORT_BUSY_MESSAGE && !/\d{4}/.test(e.message));
+  other.close();
+});
+
+test('CloudService: cancelGoogleSignIn ends a waiting sign-in quietly; a second click replaces the first', async () => {
+  const svc = service(fake());
+  let waits = 0;
+  svc._oauthImpl = ({ cancelRef }) => new Promise((_res, rej) => {
+    waits++;
+    cancelRef.cancel = () => rej(Object.assign(new Error('Sign-in cancelled.'), { cancelled: true }));
+  });
+  const first = svc.signInWithGoogle();
+  await new Promise((r) => setImmediate(r));
+  const second = svc.signInWithGoogle();
+  assert.deepStrictEqual(await first, { ok: false, cancelled: true });
+  await new Promise((r) => setImmediate(r));
+  assert.deepStrictEqual(svc.cancelGoogleSignIn(), { ok: true });
+  assert.deepStrictEqual(await second, { ok: false, cancelled: true });
+  assert.strictEqual(waits, 2);
+  assert.deepStrictEqual(svc.cancelGoogleSignIn(), { ok: true }, 'safe with nothing waiting');
+});
+
+test('Settings shows "Cancel and try again" while waiting for Google', () => {
+  assert(index.includes('id="btn-google-cancel"') && index.includes('Closed the browser by mistake?'));
+  assert(/cc\('cancelGoogleSignIn'\)/.test(renderer));
+});
+
 Promise.all(pending).then(() => console.log(`\naccount: ${passed} passed`));

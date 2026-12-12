@@ -26,6 +26,22 @@ const http = require('http');
 
 const DEFAULT_PORT = 8765;
 const CALLBACK_PATH = '/callback';
+const CANCEL_PATH = '/cancel';
+// Only our own app sends this header. A web page can't add it without a CORS
+// preflight, which this server never approves, so sites can't cancel sign-ins.
+const CANCEL_HEADER = 'x-trexpanda-cancel';
+const PORT_BUSY_MESSAGE = 'Google sign-in couldn\'t start because an earlier sign-in is still waiting. Wait a minute and try again.';
+
+/** Ask an earlier Trexpanda sign-in that still holds the port to stop waiting. */
+function askOldSignInToStop(port) {
+  return new Promise((resolve) => {
+    const req = http.request({ host: 'localhost', port, path: CANCEL_PATH, method: 'POST',
+      headers: { [CANCEL_HEADER]: '1' }, timeout: 1500 }, (res) => { res.resume(); res.on('end', resolve); });
+    req.on('error', () => resolve());
+    req.on('timeout', () => { req.destroy(); resolve(); });
+    req.end();
+  });
+}
 
 function escapeHtml(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, (c) =>
@@ -47,7 +63,7 @@ h1{font-size:20px;margin:0 0 8px}p{color:#8a94a8;margin:0}</style></head>
  * Run the loopback OAuth handshake for a given provider.
  * @returns {Promise<object>} the exchanged session data
  */
-function loopbackOAuth({ client, provider, openExternal, port = DEFAULT_PORT, timeoutMs = 180000 }) {
+function loopbackOAuth({ client, provider, openExternal, port = DEFAULT_PORT, timeoutMs = 180000, cancelRef = null }) {
   return new Promise((resolve, reject) => {
     let settled = false;
     const finish = (fn, arg) => {
@@ -61,6 +77,13 @@ function loopbackOAuth({ client, provider, openExternal, port = DEFAULT_PORT, ti
     const server = http.createServer(async (req, res) => {
       let url;
       try { url = new URL(req.url, `http://localhost:${port}`); } catch (_) { res.writeHead(400); res.end(); return; }
+      if (url.pathname === CANCEL_PATH && req.method === 'POST' && req.headers[CANCEL_HEADER] === '1') {
+        res.writeHead(204); res.end();
+        const e = new Error('Sign-in cancelled.');
+        e.cancelled = true;
+        finish(reject, e);
+        return;
+      }
       if (url.pathname !== CALLBACK_PATH) { res.writeHead(404); res.end('Not found'); return; }
 
       const err = url.searchParams.get('error_description') || url.searchParams.get('error');
@@ -91,14 +114,33 @@ function loopbackOAuth({ client, provider, openExternal, port = DEFAULT_PORT, ti
       }
     });
 
+    // Lets the caller stop waiting (e.g. the person closed the browser tab).
+    if (cancelRef) {
+      cancelRef.cancel = () => {
+        const e = new Error('Sign-in cancelled.');
+        e.cancelled = true;
+        finish(reject, e);
+      };
+    }
+
     const timer = setTimeout(
-      () => finish(reject, new Error('Timed out waiting for the browser sign-in to complete.')),
+      () => finish(reject, Object.assign(new Error('Sign-in timed out. If you closed the browser, just try again.'), { timedOut: true })),
       timeoutMs
     );
 
+    // If an earlier sign-in (in this or an older app window) still holds the
+    // port, ask it to stop and try once more before giving up.
+    let retried = false;
     server.on('error', (e) => {
+      if (e && e.code === 'EADDRINUSE' && !retried && !settled) {
+        retried = true;
+        askOldSignInToStop(port)
+          .then(() => new Promise((r) => setTimeout(r, 300)))
+          .then(() => { if (!settled) server.listen(port, 'localhost', onListening); });
+        return;
+      }
       if (e && e.code === 'EADDRINUSE') {
-        finish(reject, new Error(`Port ${port} is in use. Close whatever is using it and try again.`));
+        finish(reject, Object.assign(new Error(PORT_BUSY_MESSAGE), { portBusy: true }));
       } else {
         finish(reject, e);
       }
@@ -109,7 +151,7 @@ function loopbackOAuth({ client, provider, openExternal, port = DEFAULT_PORT, ti
     // "localhost" and the OS resolves localhost to IPv6 ::1 first, the callback
     // hits ::1 where nothing is listening and the sign-in hangs until timeout.
     // Using the same name on both sides makes them resolve to the same address.
-    server.listen(port, 'localhost', async () => {
+    async function onListening() {
       try {
         const redirectTo = `http://localhost:${port}${CALLBACK_PATH}`;
         const { data, error } = await client.auth.signInWithOAuth({
@@ -126,8 +168,9 @@ function loopbackOAuth({ client, provider, openExternal, port = DEFAULT_PORT, ti
       } catch (e) {
         finish(reject, e);
       }
-    });
+    }
+    server.listen(port, 'localhost', onListening);
   });
 }
 
-module.exports = { loopbackOAuth, DEFAULT_PORT, CALLBACK_PATH };
+module.exports = { loopbackOAuth, DEFAULT_PORT, CALLBACK_PATH, PORT_BUSY_MESSAGE };

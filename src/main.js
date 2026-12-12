@@ -1480,5 +1480,5 @@ if (!gotLock) {
   });
 
   app.on('activate', () => createWindow());
-  app.on('before-quit', () => { caret.stop(); unregisterNavKeys(); stopHook(); monitor.flush(); });
+  app.on('before-quit', () => { caret.stop(); unregisterNavKeys(); stopHook(); monitor.flush(); if (cloud) cloud.cancelGoogleSignIn(); });
 }

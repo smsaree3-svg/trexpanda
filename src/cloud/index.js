@@ -782,13 +782,34 @@ class CloudService {
       ? (u) => shell.openExternal(u)
       : () => { throw new Error('Cannot open a browser in this environment.'); };
 
+    // Starting again (e.g. after the browser was closed) replaces the old wait.
+    this.cancelGoogleSignIn();
     const { loopbackOAuth } = require('./oauth');
-    await loopbackOAuth({ client, provider: 'google', openExternal });
+    const ref = {};
+    this._googleRef = ref;
+    this._googleCancel = () => { if (ref.cancel) ref.cancel(); };
+    try {
+      await (this._oauthImpl || loopbackOAuth)({ client, provider: 'google', openExternal, cancelRef: ref });
+    } catch (e) {
+      if (e && e.cancelled) return { ok: false, cancelled: true };
+      throw e;
+    } finally {
+      if (this._googleRef === ref) { this._googleRef = null; this._googleCancel = null; }
+    }
 
     if ((await this._assurance()).needsCode) return { ok: true, needsTwoStep: true };
     const { data: { user } } = await client.auth.getUser();
     const meta = (user && user.user_metadata) || {};
     await this._ensureProfile(deriveUsername(meta, user || {}), meta.full_name || meta.name);
+    return { ok: true };
+  }
+
+  /** Stop waiting for a Google sign-in started in the browser. Safe to call any time. */
+  cancelGoogleSignIn() {
+    const cancel = this._googleCancel;
+    this._googleCancel = null;
+    this._googleRef = null;
+    if (cancel) cancel();
     return { ok: true };
   }
 
