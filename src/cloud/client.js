@@ -83,9 +83,29 @@ function getClient(backend) {
   return client;
 }
 
+/**
+ * A short-lived second client that never touches the saved session. Used to
+ * check a password or an emailed code without signing the app out (change
+ * password, delete account). Its session lives in memory only.
+ */
+function makeEphemeralClient() {
+  if (!createClient || !config.isConfigured()) return null;
+  ensureWebSocket();
+  const mem = {};
+  return createClient(config.url, config.anonKey, {
+    auth: {
+      storage: { getItem: (k) => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = v; }, removeItem: (k) => { delete mem[k]; } },
+      persistSession: true,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+      storageKey: 'trexpanda-check',
+    },
+  });
+}
+
 function getLoadError() {
   if (loadError) return String(loadError.message || loadError);
   return null;
 }
 
-module.exports = { getClient, getLoadError, sdkAvailable: !!createClient };
+module.exports = { getClient, makeEphemeralClient, getLoadError, sdkAvailable: !!createClient };

@@ -15,7 +15,7 @@
  *    file-based team sync already uses.
  */
 
-const { getClient, getLoadError, sdkAvailable } = require('./client');
+const { getClient, makeEphemeralClient, getLoadError, sdkAvailable } = require('./client');
 const config = require('./config');
 const { classifyFriendships, combineLibrarySnippets, isValidUsername, deriveUsername } = require('./helpers');
 
@@ -439,6 +439,7 @@ class CloudService {
     if (!isValidUsername(uname)) {
       throw new Error('Username must be 3-24 characters: letters, numbers, dot, dash or underscore.');
     }
+    CloudService._checkNewPassword(password);
     const { data, error } = await client.auth.signUp({
       email,
       password,
@@ -451,7 +452,288 @@ class CloudService {
     if (data.session) {
       await this._ensureProfile(uname, displayName || uname);
     }
-    return { needsConfirmation: !data.session };
+    return { needsConfirmation: !data.session, email };
+  }
+
+  // -- email codes (6 digits, 15 minutes, once) ------------------------------
+  // Sign-up, forgot password and delete account all use a code that is typed
+  // into the app, never a link. Supabase sends it with the templates in
+  // supabase/email-templates/ ({{ .Token }}).
+
+  static _cleanEmailCode(code) {
+    const c = String(code || '').replace(/\s+/g, '');
+    if (!/^\d{6}$/.test(c)) throw new Error('Enter the 6-digit code from the email.');
+    return c;
+  }
+
+  static _emailCodeError(error) {
+    const msg = String((error && error.message) || error || '');
+    if (/expired|invalid|otp|token/i.test(msg)) return new Error('That code didn\'t work. It may have expired: codes work for 15 minutes, once. Send a new code and try again.');
+    if (/rate|too many|seconds/i.test(msg)) return new Error('Please wait a minute before asking for another code.');
+    return error instanceof Error ? error : new Error(msg || 'Could not check the code.');
+  }
+
+  /** Finish creating the account with the 6-digit code from the sign-up email. */
+  async verifySignupCode({ email, code } = {}) {
+    const client = this._requireClient();
+    const addr = String(email || '').trim();
+    const token = CloudService._cleanEmailCode(code);
+    const { data, error } = await client.auth.verifyOtp({ email: addr, token, type: 'signup' });
+    if (error) throw CloudService._emailCodeError(error);
+    const meta = (data && data.user && data.user.user_metadata) || {};
+    await this._ensureProfile(meta.username, meta.display_name);
+    return { ok: true };
+  }
+
+  /** Send the sign-up code again. */
+  async resendSignupCode({ email } = {}) {
+    const client = this._requireClient();
+    const addr = String(email || '').trim();
+    if (!addr.includes('@')) throw new Error('Enter your email address.');
+    const { error } = await client.auth.resend({ type: 'signup', email: addr });
+    if (error) throw CloudService._emailCodeError(error);
+    return { sent: true };
+  }
+
+  /**
+   * Forgot password, step 2: check the emailed code. This signs the app in
+   * (a recovery session) so the new password can be saved. With two-step on,
+   * the authenticator code is needed next (twoStepVerify) before saving.
+   */
+  async verifyResetCode({ email, code } = {}) {
+    const client = this._requireClient();
+    const addr = String(email || '').trim();
+    const token = CloudService._cleanEmailCode(code);
+    const { error } = await client.auth.verifyOtp({ email: addr, token, type: 'recovery' });
+    if (error) throw CloudService._emailCodeError(error);
+    return { ok: true, needsTwoStep: (await this._assurance()).needsCode };
+  }
+
+  /** Forgot password, step 3: save the new password (after verifyResetCode). */
+  async setNewPassword({ password } = {}) {
+    const client = this._requireClient();
+    CloudService._checkNewPassword(password);
+    const { error } = await client.auth.updateUser({ password });
+    if (error) throw CloudService._passwordError(error);
+    const { data: { user } } = await client.auth.getUser();
+    const meta = (user && user.user_metadata) || {};
+    await this._ensureProfile(meta.username, meta.display_name).catch(() => {});
+    return { ok: true };
+  }
+
+  static _checkNewPassword(password) {
+    const p = String(password || '');
+    if (p.length < 8) throw new Error('Use at least 8 characters for your password.');
+    if (p.length > 72) throw new Error('Use at most 72 characters.');
+  }
+
+  static _passwordError(error) {
+    const msg = String((error && error.message) || error || '');
+    if (/same.*password|different from the old/i.test(msg)) return new Error('Choose a password you haven\'t used for this account before.');
+    if (/weak|pwned|known|leaked/i.test(msg)) return new Error('That password is too easy to guess. Try a longer one.');
+    if (/aal2|assurance/i.test(msg)) return new Error('Enter the code from your authenticator app first.');
+    return error instanceof Error ? error : new Error(msg || 'Could not save the password.');
+  }
+
+  /** How the signed-in user can sign in: { email, hasPassword, providers }. */
+  async signInMethods() {
+    const client = this._requireClient();
+    const { data: { user } } = await client.auth.getUser();
+    if (!user) return { email: null, hasPassword: false, providers: [] };
+    const providers = (user.app_metadata && user.app_metadata.providers) ||
+      (user.identities || []).map((i) => i.provider);
+    return { email: user.email, hasPassword: providers.includes('email'), providers };
+  }
+
+  /** A throwaway client for checks that must not touch the saved session. */
+  _checkClient() {
+    if (this._ephemeralFactory) return this._ephemeralFactory();
+    const c = makeEphemeralClient();
+    if (!c) throw new Error('Cloud not available.');
+    return c;
+  }
+
+  /**
+   * Change the password while signed in. Checks the current password first
+   * (on a separate client, so this device stays signed in). If the server asks
+   * to confirm it's you, a code is emailed: call again with that code.
+   * Accounts that only use Google have no current password and skip that check.
+   */
+  async changePassword({ current, next, code } = {}) {
+    const client = this._requireClient();
+    CloudService._checkNewPassword(next);
+    const how = await this.signInMethods();
+    if (how.hasPassword) {
+      if (!current) throw new Error('Enter your current password.');
+      const check = this._checkClient();
+      const { error } = await check.auth.signInWithPassword({ email: how.email, password: current });
+      await check.auth.signOut({ scope: 'local' }).catch(() => {});
+      if (error) {
+        if (/invalid login|invalid credentials/i.test(String(error.message || ''))) throw new Error('Your current password isn\'t right.');
+        throw error;
+      }
+    }
+    const attrs = { password: next };
+    if (code) attrs.nonce = CloudService._cleanEmailCode(code);
+    const { error } = await client.auth.updateUser(attrs);
+    if (error) {
+      const msg = String(error.message || '');
+      if (!code && (error.code === 'reauthentication_needed' || /reauthenticat/i.test(msg))) {
+        const r = await client.auth.reauthenticate();
+        if (r && r.error) throw CloudService._emailCodeError(r.error);
+        return { ok: false, needsCode: true, email: how.email };
+      }
+      if (code && /nonce|reauthenticat|expired|invalid/i.test(msg)) throw CloudService._emailCodeError(error);
+      throw CloudService._passwordError(error);
+    }
+    return { ok: true };
+  }
+
+  /** Change the display name and/or username. Email changes go through support. */
+  async updateProfile({ displayName, username } = {}) {
+    const client = this._requireClient();
+    const { data: { user } } = await client.auth.getUser();
+    if (!user) throw new Error('Sign in first.');
+    const patch = {};
+    if (displayName !== undefined) {
+      const d = String(displayName || '').trim().replace(/\s+/g, ' ');
+      if (!d) throw new Error('Enter your name.');
+      if (d.length > 60) throw new Error('Use at most 60 characters for your name.');
+      patch.display_name = d;
+    }
+    if (username !== undefined) {
+      const u = String(username || '').trim();
+      if (!isValidUsername(u)) throw new Error('Username must be 3-24 characters: letters, numbers, dot, dash or underscore.');
+      patch.username = u;
+    }
+    if (!Object.keys(patch).length) return { ok: true };
+    const { data, error } = await client.from('profiles').update(patch).eq('id', user.id).select('id');
+    if (error) {
+      if (error.code === '23505') throw new Error('That username is taken. Try another one.');
+      throw error;
+    }
+    if (!data || !data.length) {
+      // No profile row yet (older account): create it with these values.
+      await this._ensureProfile(patch.username, patch.display_name);
+    }
+    // Keep the account's own copy in step (emails greet people by this name).
+    await client.auth.updateUser({ data: { ...(patch.username ? { username: patch.username } : {}),
+      ...(patch.display_name ? { display_name: patch.display_name } : {}) } }).catch(() => {});
+    return { ok: true };
+  }
+
+  /** Which optional emails this person gets: { news, monthly, trial }, or null before the emails migration. */
+  async emailPrefs() {
+    const client = this._requireClient();
+    const { data, error } = await client.rpc('my_email_prefs');
+    if (error) { if (isMissingRpc(error)) return null; throw error; }
+    return data;
+  }
+
+  async setEmailPrefs(prefs = {}) {
+    const client = this._requireClient();
+    const p = {};
+    for (const k of ['news', 'monthly', 'trial']) if (typeof prefs[k] === 'boolean') p[k] = prefs[k];
+    const { data, error } = await client.rpc('set_my_email_prefs', { p, p_source: 'app' });
+    if (error) {
+      if (isMissingRpc(error)) throw new Error('Email choices aren\'t available yet. Please try again later.');
+      throw error;
+    }
+    return data;
+  }
+
+  // -- refer a friend ----------------------------------------------------------
+
+  /** { code, joined, months_earned, used_a_code, can_use_code }, or null before the migration. */
+  async myReferral() {
+    const client = this._requireClient();
+    const { data, error } = await client.rpc('my_referral');
+    if (error) { if (isMissingRpc(error)) return null; throw error; }
+    return data;
+  }
+
+  async useReferralCode(code, deviceId = null) {
+    const client = this._requireClient();
+    const c = String(code || '').trim().toUpperCase().replace(/\s+/g, '');
+    if (!c) throw new Error('Enter an invite code.');
+    const { data, error } = await client.rpc('use_referral_code', { p_code: c, p_device: deviceId || null });
+    if (error) {
+      if (isMissingRpc(error)) throw new Error('Invite codes aren\'t available yet. Please try again later.');
+      throw error;
+    }
+    if (!data || !data.ok) throw new Error((data && data.error) || 'That invite code can\'t be used.');
+    return { ok: true };
+  }
+
+  // -- your data and account -----------------------------------------------
+
+  /** Everything the server keeps about this account, as one object. */
+  async exportMyData() {
+    const client = this._requireClient();
+    const { data, error } = await client.rpc('my_account_export');
+    if (!error) return data;
+    if (!isMissingRpc(error)) throw error;
+    // Before the migration: build the same picture from the normal calls.
+    const { data: { user } } = await client.auth.getUser();
+    const out = { exported_at: new Date().toISOString(),
+      account: user ? { id: user.id, email: user.email, created_at: user.created_at, last_sign_in_at: user.last_sign_in_at,
+        sign_in_methods: (user.app_metadata && user.app_metadata.providers) || [] } : null };
+    const tries = [
+      ['profile', () => client.from('profiles').select('username, display_name').eq('id', user && user.id).maybeSingle().then((r) => r.data)],
+      ['friends', () => this.listFriends()],
+      ['libraries', () => this.myLibraries()],
+      ['synced_snippets', () => this.pullSnippets()],
+      ['usage', () => this.pullUsage()],
+      ['support_requests', () => this.supportMyTickets()],
+    ];
+    for (const [k, fn] of tries) { try { out[k] = await fn(); } catch (_) { out[k] = null; } }
+    return out;
+  }
+
+  /**
+   * Delete account, step 1: the person typed their email; check it matches and
+   * email them a code (on a separate client, so nothing changes yet).
+   */
+  async deleteAccountStart({ email } = {}) {
+    this._requireClient();
+    const how = await this.signInMethods();
+    const typed = String(email || '').trim().toLowerCase();
+    if (!how.email || typed !== String(how.email).toLowerCase()) throw new Error('That isn\'t the email you\'re signed in with.');
+    const check = this._checkClient();
+    const { error } = await check.auth.signInWithOtp({ email: how.email, options: { shouldCreateUser: false } });
+    if (error) throw CloudService._emailCodeError(error);
+    this._deleteCheck = { client: check, email: how.email, at: Date.now() };
+    return { sent: true, email: how.email };
+  }
+
+  /**
+   * Delete account, step 2: the emailed code (and the authenticator code when
+   * two-step is on). The database checks both before deleting.
+   */
+  async deleteAccountConfirm({ code, twoStepCode } = {}) {
+    const client = this._requireClient();
+    const st = this._deleteCheck;
+    if (!st || Date.now() - st.at > 15 * 60 * 1000) throw new Error('Ask for a new code first.');
+    const token = CloudService._cleanEmailCode(code);
+    const check = st.client;
+    const { error } = await check.auth.verifyOtp({ email: st.email, token, type: 'email' });
+    if (error) throw CloudService._emailCodeError(error);
+    const { data: f } = await check.auth.mfa.listFactors();
+    const totp = ((f && f.totp) || []).find((x) => x.status === 'verified');
+    if (totp) {
+      const c = CloudService._cleanCode(twoStepCode);
+      const v = await check.auth.mfa.challengeAndVerify({ factorId: totp.id, code: c });
+      if (v.error) throw CloudService._friendlyCodeError(v.error);
+    }
+    let res = await check.rpc('delete_my_account_confirmed');
+    if (res.error && isMissingRpc(res.error)) res = await check.rpc('delete_my_account');
+    await check.auth.signOut({ scope: 'local' }).catch(() => {});
+    if (res.error) throw new Error(res.error.message || 'Could not delete your account.');
+    const data = res.data || {};
+    if (!data.ok) return { ok: false, message: data.message || 'Your account could not be deleted yet.' };
+    this._deleteCheck = null;
+    await client.auth.signOut({ scope: 'local' }).catch(() => {});
+    return { ok: true };
   }
 
   /**
@@ -470,7 +752,15 @@ class CloudService {
   async signIn({ email, password }) {
     const client = this._requireClient();
     const { data, error } = await client.auth.signInWithPassword({ email, password });
-    if (error) throw error;
+    if (error) {
+      // The account exists but the sign-up code was never entered: send a fresh
+      // code and let the app ask for it.
+      if (error.code === 'email_not_confirmed' || /email not confirmed/i.test(String(error.message || ''))) {
+        await client.auth.resend({ type: 'signup', email }).catch(() => {});
+        return { ok: false, needsConfirmation: true, email };
+      }
+      throw error;
+    }
     // With two-step on, the profile can't be written until the code is entered.
     if ((await this._assurance()).needsCode) return { ok: true, needsTwoStep: true };
     const meta = (data.user && data.user.user_metadata) || {};

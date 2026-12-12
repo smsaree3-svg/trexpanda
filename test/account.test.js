@@ -1,0 +1,183 @@
+'use strict';
+
+// Account features (FilesBolt-style Settings): email codes for sign-up, forgot
+// password and delete account; change password and name; refer a friend.
+// Uses fake Supabase clients. No network, no Electron.
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const { CloudService } = require('../src/cloud/index');
+
+let passed = 0;
+const pending = [];
+function test(name, fn) {
+  pending.push(Promise.resolve().then(fn).then(
+    () => { passed++; console.log('  ok  ' + name); },
+    (e) => { console.error('FAIL  ' + name + '\n      ' + e.message); process.exitCode = 1; }));
+}
+
+const USER = { id: 'u1', email: 'sam@example.test', app_metadata: { providers: ['email'] }, user_metadata: { username: 'sam', display_name: 'Sam' } };
+const MISSING = { code: 'PGRST202', message: 'Could not find the function' };
+
+function fake(over = {}) {
+  const calls = [];
+  const rec = (name, r) => async (...a) => { calls.push([name, ...a]); return typeof r === 'function' ? r(...a) : r; };
+  const c = {
+    calls,
+    rpc: rec('rpc', over.rpc || (() => ({ data: { ok: true }, error: null }))),
+    from: () => {
+      const q = { select: () => q, eq: () => q, update: (p) => { calls.push(['update', p]); return q; },
+        maybeSingle: async () => ({ data: { id: 'u1', username: 'sam' }, error: null }),
+        then: (res) => res(over.updateResult || { data: [{ id: 'u1' }], error: null }) };
+      return q;
+    },
+    auth: {
+      verifyOtp: rec('verifyOtp', over.verifyOtp || { data: { user: USER, session: {} }, error: null }),
+      resend: rec('resend', { error: null }),
+      signInWithPassword: rec('signInWithPassword', over.signIn || { data: { user: USER }, error: null }),
+      signInWithOtp: rec('signInWithOtp', { error: null }),
+      updateUser: rec('updateUser', over.updateUser || { data: {}, error: null }),
+      reauthenticate: rec('reauthenticate', { error: null }),
+      getUser: async () => ({ data: { user: over.user || USER } }),
+      signOut: rec('signOut', { error: null }),
+      resetPasswordForEmail: rec('reset', { error: null }),
+      mfa: {
+        getAuthenticatorAssuranceLevel: async () => ({ data: over.aal || { currentLevel: 'aal1', nextLevel: 'aal1' }, error: null }),
+        listFactors: async () => ({ data: { totp: over.factors || [] }, error: null }),
+        challengeAndVerify: rec('challengeAndVerify', { error: null }),
+      },
+    },
+  };
+  return c;
+}
+
+function service(client, check) {
+  const mem = {};
+  const svc = new CloudService({ get: (k, d) => (k in mem ? mem[k] : d), set: (k, v) => { mem[k] = v; } });
+  svc.client = client;
+  svc._requireClient = () => client;
+  svc._ensureProfile = async () => {};
+  if (check) svc._ephemeralFactory = () => check;
+  return svc;
+}
+
+test('sign-up code: 6 digits, checked as a signup code', async () => {
+  const c = fake();
+  await assert.rejects(service(c).verifySignupCode({ email: 'a@b.c', code: '12345' }), /6-digit code from the email/);
+  await service(c).verifySignupCode({ email: 'a@b.c', code: '123 456' });
+  const v = c.calls.find((x) => x[0] === 'verifyOtp');
+  assert.deepStrictEqual(v[1], { email: 'a@b.c', token: '123456', type: 'signup' });
+});
+
+test('a wrong or old sign-up code gets a plain-words message', async () => {
+  const c = fake({ verifyOtp: { data: null, error: { message: 'Token has expired or is invalid' } } });
+  await assert.rejects(service(c).verifySignupCode({ email: 'a@b.c', code: '123456' }), /15 minutes, once/);
+});
+
+test('signing in before confirming sends a new code instead of an error', async () => {
+  const c = fake({ signIn: { data: null, error: { code: 'email_not_confirmed', message: 'Email not confirmed' } } });
+  const r = await service(c).signIn({ email: 'a@b.c', password: 'longpassword' });
+  assert.strictEqual(r.needsConfirmation, true);
+  assert(c.calls.some((x) => x[0] === 'resend' && x[1].type === 'signup'));
+});
+
+test('sign-up needs 8+ character passwords', async () => {
+  await assert.rejects(service(fake()).signUp({ email: 'a@b.c', password: 'short', username: 'sam' }), /at least 8/);
+});
+
+test('forgot password: code is a recovery code; two-step asks for the app code next', async () => {
+  const c = fake({ aal: { currentLevel: 'aal1', nextLevel: 'aal2' } });
+  const r = await service(c).verifyResetCode({ email: 'a@b.c', code: '654321' });
+  assert.strictEqual(c.calls.find((x) => x[0] === 'verifyOtp')[1].type, 'recovery');
+  assert.strictEqual(r.needsTwoStep, true);
+});
+
+test('change password checks the current one on a separate client', async () => {
+  const main = fake();
+  const check = fake({ signIn: { data: null, error: { message: 'Invalid login credentials' } } });
+  await assert.rejects(service(main, check).changePassword({ current: 'wrong', next: 'a-new-password' }), /current password isn't right/);
+  assert(!main.calls.some((x) => x[0] === 'updateUser'), 'nothing saved');
+  assert(!main.calls.some((x) => x[0] === 'signInWithPassword'), 'the main session is untouched');
+  assert(check.calls.some((x) => x[0] === 'signOut' && x[1] && x[1].scope === 'local'), 'only the check session is signed out');
+});
+
+test('change password: when the server wants proof, a code is emailed and used as the nonce', async () => {
+  let first = true;
+  const main = fake({ updateUser: () => (first ? (first = false, { error: { code: 'reauthentication_needed', message: 'Reauthentication required' } }) : { error: null }) });
+  const svc = service(main, fake());
+  const r = await svc.changePassword({ current: 'old-password', next: 'a-new-password' });
+  assert.strictEqual(r.needsCode, true);
+  assert(main.calls.some((x) => x[0] === 'reauthenticate'));
+  const r2 = await svc.changePassword({ current: 'old-password', next: 'a-new-password', code: '111222' });
+  assert.strictEqual(r2.ok, true);
+  assert.strictEqual(main.calls.filter((x) => x[0] === 'updateUser').pop()[1].nonce, '111222');
+});
+
+test('Google-only accounts can add a password without a current one', async () => {
+  const main = fake({ user: { ...USER, app_metadata: { providers: ['google'] } } });
+  const r = await service(main, fake()).changePassword({ next: 'a-new-password' });
+  assert.strictEqual(r.ok, true);
+});
+
+test('change name: a taken username reads clearly', async () => {
+  const c = fake({ updateResult: { data: null, error: { code: '23505', message: 'duplicate' } } });
+  await assert.rejects(service(c).updateProfile({ username: 'taken.name' }), /username is taken/);
+  await assert.rejects(service(fake()).updateProfile({ username: 'x' }), /3-24 characters/);
+});
+
+test('delete account: typed email must match, code + two-step go to the database check', async () => {
+  const main = fake();
+  const check = fake({ factors: [{ id: 'f1', status: 'verified' }] });
+  const svc = service(main, check);
+  await assert.rejects(svc.deleteAccountStart({ email: 'other@example.test' }), /isn't the email/);
+  await svc.deleteAccountStart({ email: 'SAM@example.test' });
+  assert(check.calls.some((x) => x[0] === 'signInWithOtp' && x[1].options.shouldCreateUser === false));
+  await assert.rejects(svc.deleteAccountConfirm({ code: '123456' }), /authenticator app/);
+  await svc.deleteAccountStart({ email: 'sam@example.test' });
+  const r = await svc.deleteAccountConfirm({ code: '123456', twoStepCode: '654321' });
+  assert.strictEqual(r.ok, true);
+  assert(check.calls.some((x) => x[0] === 'rpc' && x[1] === 'delete_my_account_confirmed'));
+  assert(main.calls.some((x) => x[0] === 'signOut'), 'this device signs out after deleting');
+});
+
+test('delete account before the migration falls back to the old function', async () => {
+  const check = fake({ rpc: (name) => (name === 'delete_my_account_confirmed' ? { data: null, error: MISSING } : { data: { ok: true }, error: null }) });
+  const svc = service(fake(), check);
+  await svc.deleteAccountStart({ email: 'sam@example.test' });
+  const r = await svc.deleteAccountConfirm({ code: '123456' });
+  assert.strictEqual(r.ok, true);
+  assert(check.calls.some((x) => x[0] === 'rpc' && x[1] === 'delete_my_account'));
+});
+
+test('refer a friend: codes are cleaned up; server refusals come through', async () => {
+  const c = fake({ rpc: (name, a) => ({ data: a.p_code === 'HARS38108' ? { ok: true } : { ok: false, error: 'That invite code isn\'t right.' }, error: null }) });
+  await service(c).useReferralCode(' hars 38108 ', 'device-1');
+  await assert.rejects(service(c).useReferralCode('nope'), /isn't right/);
+  assert.strictEqual(await service(fake({ rpc: { data: null, error: MISSING } })).myReferral(), null);
+});
+
+// --- the window itself (static checks; screenshots cover the look) --------
+const index = fs.readFileSync(path.join(__dirname, '../src/renderer/index.html'), 'utf8');
+const renderer = fs.readFileSync(path.join(__dirname, '../src/renderer/renderer.js'), 'utf8');
+
+test('Settings has the FilesBolt pages, in order', () => {
+  const pages = [...index.matchAll(/data-sp="([a-z]+)"/g)].map((m) => m[1]);
+  assert.deepStrictEqual(pages, ['account', 'usage', 'refer', 'redeem', 'general', 'help', 'data']);
+  for (const p of pages) assert(index.includes('id="sp-' + p + '"'), 'page ' + p);
+});
+
+test('email address can only be changed through support', () => {
+  assert(index.includes('To change it, contact support from your current email.'));
+  assert(!/updateUser\(\{\s*email/.test(fs.readFileSync(path.join(__dirname, '../src/cloud/index.js'), 'utf8')), 'the app never changes the email itself');
+});
+
+test('sign-up shows a code box, not a "check your inbox for a link" message', () => {
+  assert(index.includes('id="code-input"') && index.includes('15 minutes, once'));
+  assert(!/confirmation link/i.test(renderer));
+});
+
+test('export is free for everyone', () => {
+  assert(!/Export is a Pro feature/.test(renderer));
+});
+
+Promise.all(pending).then(() => console.log(`\naccount: ${passed} passed`));

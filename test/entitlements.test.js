@@ -23,7 +23,7 @@ ok('signed out => no access, must sign in', () => {
   assert.strictEqual(a.state, 'signed_out');
   assert.strictEqual(a.hasAccess, false);
   assert.strictEqual(a.canAdd, false);
-  assert.strictEqual(a.canExport, false);
+  assert.strictEqual(a.canExport, true, 'export is free for everyone');
 });
 
 ok('fresh account is trialing with ~30 days left, full access but no export', () => {
@@ -31,7 +31,7 @@ ok('fresh account is trialing with ~30 days left, full access but no export', ()
   assert.strictEqual(a.state, 'trialing');
   assert.strictEqual(a.hasAccess, true);
   assert.strictEqual(a.canAdd, true);
-  assert.strictEqual(a.canExport, false, 'export is off during trial');
+  assert.strictEqual(a.canExport, true, 'export works during the trial');
   assert.strictEqual(a.trialDaysLeft, ent.TRIAL_DAYS);
 });
 
@@ -46,7 +46,7 @@ ok('trial lapsed at 30 days => expired free tier: 25/day, adding still blocked',
   assert.strictEqual(a.state, 'expired');
   assert.strictEqual(a.hasAccess, true, 'free tier grants limited expansion');
   assert.strictEqual(a.canAdd, false, 'creating new snippets stays Pro/trial-only');
-  assert.strictEqual(a.canExport, false);
+  assert.strictEqual(a.canExport, true, 'export is free for everyone');
   assert.strictEqual(a.trialDaysLeft, 0);
   assert.strictEqual(a.dailyLimit, 25);
   assert.strictEqual(a.dailyRemaining, 25);

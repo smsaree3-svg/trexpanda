@@ -1264,6 +1264,20 @@ function registerIpc() {
       if (url) shell.openExternal(url);
       return { url, opened: !!url };
     },
+    // -- account -----------------------------------------------------------
+    // Invite codes are tied to this computer so one PC can't farm rewards.
+    useReferralCode: (code) => cloud.useReferralCode(code, store.getDeviceId()),
+    // Download my data: what the server keeps, plus what's on this computer.
+    downloadMyData: async () => {
+      let server = null;
+      try { server = await cloud.exportMyData(); } catch (err) { server = { error: String((err && err.message) || err) }; }
+      const settings = { ...store.getSettings() };
+      return {
+        app: 'Trexpanda', version: app.getVersion(), exported_at: new Date().toISOString(),
+        account: server,
+        on_this_computer: { snippets: store.getPersonal(), settings, usage: store.getUsageStats() },
+      };
+    },
     // -- support center ----------------------------------------------------
     supportDiagnostics: () => supportDiagnostics(),
     // Open a ticket with diagnostics attached automatically (redacted here and again in the database).

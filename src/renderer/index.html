@@ -513,6 +513,69 @@
   #desk-sev { width: auto; min-width: 120px; }
   #view-support-desk a, #view-support a { color: var(--accent); }
   @media (max-width: 760px) { .desk { grid-template-columns: 1fr; } .desk-buckets { position: static; } }
+
+  /* ---------------- Settings window (FilesBolt layout) ---------------- */
+  .settings-win { width: min(820px, calc(100vw - 40px)); height: min(600px, calc(100vh - 40px));
+    background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-xl); box-shadow: var(--sh-lg);
+    display: grid; grid-template-columns: 210px 1fr; overflow: hidden; }
+  .set-nav { background: var(--sidebar-bg); border-right: 1px solid var(--line); padding: 20px 12px 14px;
+    display: flex; flex-direction: column; gap: 2px; }
+  .set-nav h2 { font-size: 24px; font-weight: 700; margin: 0 0 12px 8px; }
+  .set-nav button { display: block; width: 100%; justify-content: flex-start; text-align: left; background: transparent; border: none; padding: 7px 10px; border-radius: var(--r-sm);
+    font-weight: 500; color: var(--text-2); font-size: 13.5px; }
+  .set-nav button:hover { background: var(--panel-3); }
+  .set-nav button.on { background: var(--panel-3); color: var(--text); font-weight: 650; }
+  .set-version { margin-top: auto; font-size: 12px; color: var(--muted); padding: 0 8px; }
+  .set-main { display: flex; flex-direction: column; min-height: 0; }
+  .set-scroll { flex: 1; overflow: auto; padding: 22px 26px 8px; }
+  .set-foot { display: flex; justify-content: flex-end; padding: 12px 22px 16px; }
+  .set-foot button { min-width: 84px; }
+  .set-page { display: none; }
+  .set-page.on { display: block; }
+  .sp-title { font-size: 15px; font-weight: 650; margin: 0 0 10px; }
+  .sp-sub { font-size: 14px; font-weight: 650; margin: 22px 0 8px; }
+  .set-page p.sub { color: var(--muted); font-size: 13px; margin: 0 0 14px; }
+  .sgroup { margin-bottom: 22px; }
+  .sgroup h3 { font-size: 14px; font-weight: 650; margin: 0 0 8px; }
+  .sgroup p.sub { color: var(--muted); font-size: 12.5px; margin: 0 0 8px; }
+  .srow { display: flex; align-items: center; gap: 14px; padding: 7px 0; }
+  .srow-text { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .srow-text b { font-weight: 550; display: flex; align-items: center; gap: 8px; }
+  .srow-text .hint { margin-top: 1px; }
+  .srow > button { flex: none; }
+  .acct-head { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+  .acct-head .who { display: flex; flex-direction: column; min-width: 0; }
+  .acct-head .who strong { font-size: 16px; font-weight: 700; }
+  .acct-head .who .uname { color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; }
+  .acct-head .grow, .plan-box .grow { flex: 1; }
+  .avatar.big { width: 44px; height: 44px; font-size: 18px; }
+  .plan-box { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: var(--r-md);
+    background: var(--panel-2); border: 1px solid var(--line); }
+  .plan-box .who { display: flex; flex-direction: column; }
+  .plan-box .who .uname { color: var(--muted); font-size: 12px; }
+  .us-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .us-stat { background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--r-md); padding: 14px; display: flex; flex-direction: column; }
+  .us-stat .n { font-size: 22px; font-weight: 700; }
+  .us-stat .l { font-size: 12px; color: var(--muted); }
+  .us-top-row { display: flex; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line-soft); font-size: 13px; }
+  .us-top-row .grow { flex: 1; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ref-box { background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 14px 16px; }
+  .ref-code { font-size: 26px; font-weight: 700; letter-spacing: .12em; margin: 2px 0 10px; font-variant-numeric: tabular-nums; }
+  .ref-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  button.linklike { background: transparent; border: none; padding: 4px 0; font-weight: 550; }
+  button.linklike:hover { background: transparent; text-decoration: underline; }
+  button.linklike.danger { color: var(--danger); }
+  .authwrap .sp-title { margin-bottom: 4px; }
+  #help-requests .list-row { margin-bottom: 8px; }
+  .tour { text-align: center; }
+  .tour-art { font-size: 15px; margin: 4px auto 16px; padding: 18px; border-radius: var(--r-lg); background: var(--panel-2);
+    border: 1px solid var(--line); min-height: 96px; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 8px; }
+  .tour-art .kbd { font-size: 14px; }
+  .tour p.sub { color: var(--muted); }
+  .tour-dots { display: flex; gap: 6px; justify-content: center; margin-top: 14px; }
+  .tour-dots span { width: 7px; height: 7px; border-radius: 50%; background: var(--line); }
+  .tour-dots span.on { background: var(--accent); }
+  @media (max-width: 640px) { .settings-win { grid-template-columns: 1fr; } .set-nav { flex-direction: row; flex-wrap: wrap; } .set-nav h2, .set-version { display: none; } }
 </style>
 </head>
 <body>
@@ -544,7 +607,7 @@
       </div>
       <div class="tab" data-view="friends">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 11l-3 3-2-2"/></svg>
-        <span>Friends &amp; Account</span>
+        <span>Friends</span>
       </div>
       <div class="tab" data-view="settings">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
@@ -696,149 +759,20 @@
         <div id="team-empty" class="empty">No team library synced yet. Set a team source in Settings, then Sync.</div>
       </section>
 
-      <!-- FRIENDS & ACCOUNT -->
+      <!-- FRIENDS -->
       <section id="view-friends" class="view">
         <div class="page-head">
-          <h2>Friends &amp; Account</h2>
-          <p>Manage your plan, and share snippet libraries with people you add.</p>
+          <h2>Friends</h2>
+          <p>Share snippet libraries with people you add.</p>
         </div>
 
-        <!-- shown when Supabase isn't configured in this build -->
-        <div id="cloud-unavailable" class="banner warn" style="display:none"></div>
-
-        <!-- SIGNED OUT: login / signup -->
-        <div id="auth-panel" class="card authwrap" style="display:none">
-          <h3>Connect with friends &amp; coworkers</h3>
-          <p class="sub">Sign in to share your snippet libraries with people you add. Your snippets stay private until you explicitly share a library.</p>
-
-          <button class="btn-google" id="btn-google">
-            <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3c-1.6 4.7-6.1 8-11.3 8-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34 6 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.3-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 16 19 13 24 13c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34 6 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35 26.7 36 24 36c-5.2 0-9.6-3.3-11.2-7.9l-6.5 5C9.6 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.1-4.1 5.6l6.2 5.2C41.9 35.7 44 30.3 44 24c0-1.3-.1-2.3-.4-3.5z"/></svg>
-            Continue with Google
-          </button>
-          <div class="or-divider"><span>or use email</span></div>
-
-          <div class="authtabs">
-            <div class="authtab active" data-auth="signin">Sign in</div>
-            <div class="authtab" data-auth="signup">Create account</div>
-          </div>
-          <div id="auth-error" class="banner" style="display:none"></div>
-
-          <div id="auth-signin">
-            <label>Email</label>
-            <input type="text" id="si-email" placeholder="you@example.com" />
-            <label>Password</label>
-            <input type="password" id="si-password" placeholder="••••••••" />
-            <div class="modal-actions" style="justify-content:flex-start;margin-top:16px">
-              <button class="primary" id="btn-signin">Sign in</button>
-              <button class="ghost" id="btn-forgot" type="button">Forgot password?</button>
-            </div>
-          </div>
-
-          <div id="auth-signup" style="display:none">
-            <label>Username</label>
-            <input type="text" id="su-username" placeholder="jordan" />
-            <p class="hint">3–24 characters. Friends add you by this name.</p>
-            <label>Display name (optional)</label>
-            <input type="text" id="su-display" placeholder="Jordan Lee" />
-            <label>Email</label>
-            <input type="text" id="su-email" placeholder="you@example.com" />
-            <label>Password</label>
-            <input type="password" id="su-password" placeholder="at least 6 characters" />
-            <div class="modal-actions" style="justify-content:flex-start;margin-top:16px">
-              <button class="primary" id="btn-signup">Create account</button>
-            </div>
-          </div>
+        <div id="friends-signin" class="card" style="display:none">
+          <h3>Sign in to share with friends</h3>
+          <p class="sub">Add coworkers by username and share your snippet library with them. Your snippets stay private until you share.</p>
+          <button class="primary" id="btn-friends-signin" type="button">Sign in or create an account</button>
         </div>
 
-        <!-- TWO-STEP: signed in with a password/Google, waiting for the authenticator code -->
-        <div id="twostep-panel" class="card authwrap" style="display:none">
-          <h3>Enter your code</h3>
-          <p class="sub">Two-step sign-in is on for <b id="ts-email"></b>. Open Google Authenticator (or your authenticator app) and enter the 6-digit code for Trexpanda.</p>
-          <div id="ts-error" class="banner" style="display:none"></div>
-          <input type="text" id="ts-code" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123 456" aria-label="6-digit code" />
-          <div class="modal-actions" style="justify-content:flex-start;margin-top:16px">
-            <button class="primary" id="btn-ts-verify">Verify</button>
-            <button class="ghost" id="btn-ts-cancel" type="button">Use a different account</button>
-          </div>
-          <p class="hint">Lost your phone? Contact support from Help &amp; support and we'll reset two-step sign-in after checking it's you.</p>
-        </div>
-
-        <!-- SIGNED IN -->
-        <div id="account-panel" style="display:none">
-          <div class="card">
-            <div class="list-row" style="margin:0;border:none;background:transparent;padding:0">
-              <div class="avatar" id="me-avatar">?</div>
-              <div class="who">
-                <strong id="me-name">You</strong>
-                <span class="uname" id="me-username">@you</span>
-              </div>
-              <div class="grow"></div>
-              <button id="btn-signout">Sign out</button>
-            </div>
-            <div style="margin-top:12px;text-align:right">
-              <button class="ghost danger small" id="btn-delete-account" type="button">Delete account</button>
-            </div>
-          </div>
-
-          <div class="card" id="twostep-card">
-            <div class="list-row" style="margin:0;border:none;background:transparent;padding:0">
-              <div class="who">
-                <strong>Two-step sign-in <span class="chip" id="ts-state">Off</span></strong>
-                <span class="uname" id="ts-desc">Ask for a code from Google Authenticator when you sign in on a new computer.</span>
-              </div>
-              <div class="grow"></div>
-              <button class="primary" id="btn-ts-on">Turn on</button>
-              <button id="btn-ts-off" style="display:none">Turn off</button>
-            </div>
-            <div id="ts-setup" class="ts-box" style="display:none">
-              <ol class="ts-steps">
-                <li>Install <b>Google Authenticator</b> (or any authenticator app) on your phone.</li>
-                <li>In the app, tap <b>+</b> and scan this code.</li>
-                <li>Enter the 6-digit code the app shows.</li>
-              </ol>
-              <div class="ts-row">
-                <img id="ts-qr" alt="QR code for your authenticator app" width="168" height="168" />
-                <div class="ts-side">
-                  <p class="hint" style="margin-top:0">Can't scan? Type this key into the app instead:</p>
-                  <code id="ts-secret" class="ts-secret"></code>
-                  <label for="ts-setup-code">6-digit code</label>
-                  <input type="text" id="ts-setup-code" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123 456" />
-                  <div class="modal-actions" style="justify-content:flex-start;margin-top:12px">
-                    <button class="primary" id="btn-ts-confirm">Turn on two-step</button>
-                    <button class="ghost" id="btn-ts-setup-cancel" type="button">Cancel</button>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div id="ts-off-box" class="ts-box" style="display:none">
-              <label for="ts-off-code" style="margin-top:0">Enter a code from your authenticator app to turn two-step off</label>
-              <div class="inline-form">
-                <input type="text" id="ts-off-code" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123 456" />
-                <button class="primary danger-solid" id="btn-ts-off-confirm">Turn off</button>
-                <button class="ghost" id="btn-ts-off-cancel" type="button">Cancel</button>
-              </div>
-            </div>
-            <span id="ts-status" class="pill" style="display:none;margin-top:12px"></span>
-          </div>
-
-          <div class="card" id="billing-card">
-            <div class="list-row" style="margin:0;border:none;background:transparent;padding:0">
-              <div class="who">
-                <strong>Plan: <span id="billing-plan">Free trial</span></strong>
-                <span class="uname" id="billing-sub">30-day free trial</span>
-              </div>
-              <div class="grow"></div>
-              <button class="primary" id="btn-upgrade">✨ Upgrade to Pro</button>
-              <button id="btn-manage-billing" style="display:none">Manage subscription</button>
-            </div>
-            <span id="billing-status" class="pill" style="display:none;margin-top:12px"></span>
-            <div class="inline-form" style="margin-top:14px">
-              <input type="text" id="redeem-code" placeholder="Have a code? Enter it here" autocomplete="off" />
-              <button id="btn-redeem">Redeem</button>
-            </div>
-            <span id="redeem-status" class="pill" style="display:none;margin-top:8px"></span>
-          </div>
-
+        <div id="friends-panel" style="display:none">
           <div class="card">
             <h3>Add a friend</h3>
             <p class="sub">Enter a coworker's username to send a friend request.</p>
@@ -886,81 +820,6 @@
             <p class="sub">Turn one on to pull a friend's snippets into your expander. They merge into your Team Library and expand like any snippet.</p>
             <div id="shared-list"></div>
             <div id="shared-empty" class="empty" style="padding:20px">Nothing shared with you yet.</div>
-          </div>
-        </div>
-      </section>
-
-      <!-- SETTINGS -->
-      <section id="view-settings" class="view">
-        <div class="page-head">
-          <h2>Settings</h2>
-          <p>Appearance, how expansion behaves, and team libraries.</p>
-        </div>
-
-        <div class="card">
-          <h3>Appearance</h3>
-          <div class="seg" id="set-theme" role="radiogroup" aria-label="Theme">
-            <button type="button" data-theme="system" role="radio">System</button>
-            <button type="button" data-theme="light" role="radio">Light</button>
-            <button type="button" data-theme="dark" role="radio">Dark</button>
-          </div>
-          <p class="hint">System follows your computer's light or dark mode.</p>
-        </div>
-
-        <div class="card">
-          <h3>Behaviour</h3>
-          <div class="switch"><input type="checkbox" id="set-enabled" /> <label style="margin:0">Expansion enabled</label></div>
-          <div class="switch"><input type="checkbox" id="set-launch" /> <label style="margin:0">Launch at login</label></div>
-          <div class="switch"><input type="checkbox" id="set-suggest" /> <label style="margin:0">Show suggestions while typing a trigger</label></div>
-          <p class="hint" style="margin:2px 0 0">A small popup lists matching snippets and a preview of what each inserts as you type. Use ↑ ↓ and Enter (or click) to insert one, Esc to close, or just keep typing.</p>
-          <div class="switch"><input type="checkbox" id="set-errors" /> <label for="set-errors" style="margin:0">Send automatic error reports</label></div>
-          <p class="hint" style="margin:2px 0 0">When something breaks, Trexpanda sends the error details (with personal details removed) so it can be fixed. Never your snippets or anything you type.</p>
-          <div class="modal-actions" style="justify-content:flex-start">
-            <button class="primary" id="btn-save-settings">Save settings</button>
-          </div>
-        </div>
-
-
-        <div class="card">
-          <h3>Team library source</h3>
-          <p class="sub">Where the shared snippet library lives. Everyone on the team points here and syncs.</p>
-          <label>Source (URL or folder path)</label>
-          <input type="text" id="set-source" placeholder="https://example.com/team-library.json  —or—  /Users/you/Dropbox/Team/" />
-          <p class="hint">Use any web link, or a synced folder (Dropbox / Google&nbsp;Drive / OneDrive / network share). A folder should contain <span class="kbd">team-library.json</span>.</p>
-          <div class="grid2" style="margin-top:6px">
-            <div>
-              <label>Auto-sync every (minutes)</label>
-              <input type="number" id="set-interval" min="1" value="30" />
-            </div>
-            <div>
-              <label>On trigger conflict</label>
-              <select id="set-teamwins">
-                <option value="false">My snippet wins (local override)</option>
-                <option value="true">Team snippet wins (updates enforced)</option>
-              </select>
-            </div>
-          </div>
-        </div>
-
-        <div class="card">
-          <h3>Publish (team owners)</h3>
-          <p class="sub">Push your current snippets to a shared folder as <span class="kbd">team-library.json</span> so teammates can sync them.</p>
-          <div class="modal-actions" style="justify-content:flex-start">
-            <button id="btn-choose-folder">Choose folder…</button>
-            <button id="btn-publish">Publish my snippets</button>
-            <span id="publish-status" class="pill"></span>
-          </div>
-        </div>
-
-        <div class="card" id="updates-card">
-          <div class="list-row" style="margin:0;border:none;background:transparent;padding:0">
-            <div class="who">
-              <strong id="app-version">Trexpanda</strong>
-              <span class="uname" id="update-status">Updates install automatically when you're not typing.</span>
-            </div>
-            <div class="grow"></div>
-            <button id="btn-check-updates">Check for updates</button>
-            <button class="primary" id="btn-install-update" style="display:none">Restart to update</button>
           </div>
         </div>
       </section>
@@ -1165,6 +1024,449 @@
       <span class="hint" style="margin:0 auto 0 0">Ctrl+Enter to save · Esc to cancel</span>
       <button class="ghost" id="btn-cancel">Cancel</button>
       <button class="primary" id="btn-save-snippet">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- SETTINGS WINDOW (FilesBolt layout: pages on the left, Done at the bottom) -->
+<div class="modal-bg" id="settings-win" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+  <div class="settings-win">
+        <nav class="set-nav" aria-label="Settings pages">
+          <h2 id="settings-title">Settings</h2>
+          <button type="button" data-sp="account" class="on">Account</button>
+          <button type="button" data-sp="usage">Usage</button>
+          <button type="button" data-sp="refer">Refer a friend</button>
+          <button type="button" data-sp="redeem">Redeem a coupon</button>
+          <button type="button" data-sp="general">General</button>
+          <button type="button" data-sp="help">Help</button>
+          <button type="button" data-sp="data">Your data and account</button>
+          <div class="set-version" id="set-version">Trexpanda</div>
+        </nav>
+    <div class="set-main">
+      <div class="set-scroll">
+
+        <!-- ACCOUNT -->
+        <section class="set-page on" id="sp-account">
+          <div id="cloud-unavailable" class="banner warn" style="display:none"></div>
+        <!-- SIGNED OUT: login / signup -->
+        <div id="auth-panel" class="authwrap" style="display:none">
+          <h3 class="sp-title">Sign in to Trexpanda</h3>
+          <p class="sub">Your account keeps your plan and lets you share snippet libraries with people you add. Your snippets stay private until you share a library.</p>
+
+          <div id="auth-google">
+          <button class="btn-google" id="btn-google">
+            <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3c-1.6 4.7-6.1 8-11.3 8-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34 6 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.3-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 16 19 13 24 13c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34 6 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35 26.7 36 24 36c-5.2 0-9.6-3.3-11.2-7.9l-6.5 5C9.6 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.1-4.1 5.6l6.2 5.2C41.9 35.7 44 30.3 44 24c0-1.3-.1-2.3-.4-3.5z"/></svg>
+            Continue with Google
+          </button>
+          <div class="or-divider"><span>or use email</span></div>
+          </div>
+
+          <div class="authtabs">
+            <div class="authtab active" data-auth="signin">Sign in</div>
+            <div class="authtab" data-auth="signup">Create account</div>
+          </div>
+          <div id="auth-error" class="banner" style="display:none"></div>
+
+          <div id="auth-signin">
+            <label>Email</label>
+            <input type="text" id="si-email" placeholder="you@example.com" />
+            <label>Password</label>
+            <input type="password" id="si-password" placeholder="••••••••" />
+            <div class="modal-actions" style="justify-content:flex-start;margin-top:16px">
+              <button class="primary" id="btn-signin">Sign in</button>
+              <button class="ghost" id="btn-forgot" type="button">Forgot password?</button>
+            </div>
+          </div>
+
+          <div id="auth-signup" style="display:none">
+            <label>Username</label>
+            <input type="text" id="su-username" placeholder="jordan" />
+            <p class="hint">3–24 characters. Friends add you by this name.</p>
+            <label>Display name (optional)</label>
+            <input type="text" id="su-display" placeholder="Jordan Lee" />
+            <label>Email</label>
+            <input type="text" id="su-email" placeholder="you@example.com" />
+            <label>Password</label>
+            <input type="password" id="su-password" placeholder="at least 8 characters" />
+            <div class="modal-actions" style="justify-content:flex-start;margin-top:16px">
+              <button class="primary" id="btn-signup">Create account</button>
+            </div>
+          </div>
+                  <div id="auth-code" style="display:none">
+            <p class="sub" style="margin-top:4px">We emailed a 6-digit code to <b id="code-email"></b>. Enter it to finish creating your account. The code works for 15 minutes, once.</p>
+            <label for="code-input">6-digit code</label>
+            <input type="text" id="code-input" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123 456" />
+            <div class="modal-actions" style="justify-content:flex-start;margin-top:16px">
+              <button class="primary" id="btn-code-verify">Confirm email</button>
+              <button class="ghost" id="btn-code-resend" type="button">Send a new code</button>
+              <button class="ghost" id="btn-code-back" type="button">Back</button>
+            </div>
+            <p class="hint">No email after a minute? Check spam or promotions, then send a new code.</p>
+          </div>
+        </div>
+
+        <!-- TWO-STEP: signed in with a password/Google, waiting for the authenticator code -->
+        <div id="twostep-panel" class="authwrap" style="display:none">
+          <h3>Enter your code</h3>
+          <p class="sub">Two-step sign-in is on for <b id="ts-email"></b>. Open Google Authenticator (or your authenticator app) and enter the 6-digit code for Trexpanda.</p>
+          <div id="ts-error" class="banner" style="display:none"></div>
+          <input type="text" id="ts-code" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123 456" aria-label="6-digit code" />
+          <div class="modal-actions" style="justify-content:flex-start;margin-top:16px">
+            <button class="primary" id="btn-ts-verify">Verify</button>
+            <button class="ghost" id="btn-ts-cancel" type="button">Use a different account</button>
+          </div>
+          <p class="hint">Lost your phone? Contact support from Help &amp; support and we'll reset two-step sign-in after checking it's you.</p>
+        </div>
+
+
+          <div id="account-panel" style="display:none">
+            <h3 class="sp-title">Account</h3>
+            <div class="acct-head">
+              <div class="avatar big" id="me-avatar">?</div>
+              <div class="who">
+                <strong id="me-name">You</strong>
+                <span class="uname"><span id="me-email"></span> · <span id="me-username">@you</span></span>
+              </div>
+              <div class="grow"></div>
+              <button id="btn-change-name" type="button">Change name…</button>
+            </div>
+
+            <div class="plan-box" id="billing-card">
+              <div class="who">
+                <strong>Plan: <span id="billing-plan">Free trial</span></strong>
+                <span class="uname" id="billing-sub">30-day free trial</span>
+              </div>
+              <div class="grow"></div>
+              <button class="primary" id="btn-upgrade">Upgrade to Pro</button>
+              <button id="btn-manage-billing" style="display:none">Manage subscription</button>
+            </div>
+            <span id="billing-status" class="pill" style="display:none;margin-top:10px"></span>
+
+            <h4 class="sp-sub">Security</h4>
+          <div id="twostep-card">
+            <div class="srow">
+              <div class="srow-text"><b>Two-step sign-in <span class="chip" id="ts-state">Off</span></b>
+                <span class="hint" id="ts-desc">A code from an authenticator app when you sign in.</span></div>
+              <button id="btn-ts-on">Turn on…</button>
+              <button id="btn-ts-off" style="display:none">Turn off…</button>
+            </div>
+            <div id="ts-setup" class="ts-box" style="display:none">
+              <ol class="ts-steps">
+                <li>Install <b>Google Authenticator</b> (or any authenticator app) on your phone.</li>
+                <li>In the app, tap <b>+</b> and scan this code.</li>
+                <li>Enter the 6-digit code the app shows.</li>
+              </ol>
+              <div class="ts-row">
+                <img id="ts-qr" alt="QR code for your authenticator app" width="168" height="168" />
+                <div class="ts-side">
+                  <p class="hint" style="margin-top:0">Can't scan? Type this key into the app instead:</p>
+                  <code id="ts-secret" class="ts-secret"></code>
+                  <label for="ts-setup-code">6-digit code</label>
+                  <input type="text" id="ts-setup-code" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123 456" />
+                  <div class="modal-actions" style="justify-content:flex-start;margin-top:12px">
+                    <button class="primary" id="btn-ts-confirm">Turn on two-step</button>
+                    <button class="ghost" id="btn-ts-setup-cancel" type="button">Cancel</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div id="ts-off-box" class="ts-box" style="display:none">
+              <label for="ts-off-code" style="margin-top:0">Enter a code from your authenticator app to turn two-step off</label>
+              <div class="inline-form">
+                <input type="text" id="ts-off-code" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123 456" />
+                <button class="primary danger-solid" id="btn-ts-off-confirm">Turn off</button>
+                <button class="ghost" id="btn-ts-off-cancel" type="button">Cancel</button>
+              </div>
+            </div>
+            <span id="ts-status" class="pill" style="display:none;margin-top:12px"></span>
+          </div>
+
+            <div class="srow">
+              <div class="srow-text"><b>Password</b><span class="hint" id="pw-desc">Change the password you sign in with.</span></div>
+              <button id="btn-change-password" type="button">Change…</button>
+            </div>
+            <div class="srow">
+              <div class="srow-text"><b>Email address</b><span class="hint">To change it, contact support from your current email.</span></div>
+              <button id="btn-change-email" type="button">Change…</button>
+            </div>
+
+            <h4 class="sp-sub">Emails</h4>
+            <div id="email-prefs">
+              <div class="switch"><input type="checkbox" id="ep-news" /> <label for="ep-news">Tips, news and offers</label></div>
+              <div class="switch"><input type="checkbox" id="ep-monthly" /> <label for="ep-monthly">Monthly summary of what you did</label></div>
+              <div class="switch"><input type="checkbox" id="ep-trial" /> <label for="ep-trial">Reminders before your free time or plan ends</label></div>
+              <p class="hint">Account and security emails, like sign-in codes, always arrive.</p>
+            </div>
+            <p class="hint" id="email-prefs-off" style="display:none">Email choices will appear here soon.</p>
+
+            <div style="margin-top:18px"><button id="btn-signout" type="button">Sign out</button></div>
+          </div>
+        </section>
+
+        <!-- USAGE -->
+        <section class="set-page" id="sp-usage">
+          <h3 class="sp-title">Usage</h3>
+          <p class="sub">What Trexpanda has done for you<span id="us-since"></span>.</p>
+          <div class="us-grid">
+            <div class="us-stat"><span class="n" id="us-time">0m</span><span class="l">Time saved</span></div>
+            <div class="us-stat"><span class="n" id="us-exp">0</span><span class="l" id="us-exp-l">Expansions</span></div>
+            <div class="us-stat"><span class="n" id="us-words">0</span><span class="l">Words you didn't type</span></div>
+          </div>
+          <h4 class="sp-sub">Most used snippets</h4>
+          <div id="us-top"></div>
+          <p class="hint">Time saved uses your typing speed (set it on My Snippets). Counts stay on your devices and in your account; what you type is never sent.</p>
+        </section>
+
+        <!-- REFER A FRIEND -->
+        <section class="set-page" id="sp-refer">
+          <h3 class="sp-title">Refer a friend</h3>
+          <div id="ref-signin" class="hint" style="display:none">Sign in to get your invite code.</div>
+          <div id="ref-body">
+            <p class="sub">Share your invite code. When a friend creates a Trexpanda account and enters it, you get <b>1 month of Pro free</b>. You can earn up to 12 months a year.</p>
+            <div class="ref-box">
+              <span class="hint" style="margin:0">Your invite code</span>
+              <div class="ref-code" id="ref-code">…</div>
+              <div class="ref-actions">
+                <button class="primary" id="btn-ref-copy-invite" type="button">Copy invite</button>
+                <button id="btn-ref-copy-code" type="button">Copy code</button>
+                <button id="btn-ref-email" type="button">Share by email</button>
+              </div>
+            </div>
+            <p id="ref-stats" style="margin:12px 0 0"></p>
+            <div id="ref-use">
+              <h4 class="sp-sub">Got an invite code from a friend?</h4>
+              <div class="inline-form">
+                <input type="text" id="ref-input" placeholder="Invite code" autocomplete="off" />
+                <button id="btn-ref-use" type="button">Use code</button>
+              </div>
+              <span id="ref-status" class="pill" style="display:none;margin-top:8px"></span>
+            </div>
+            <p class="hint" style="margin-top:22px">Invite codes work for new accounts, within 14 days of signing up, on a computer that hasn't used Trexpanda with another account.</p>
+          </div>
+          <p class="hint" id="ref-off" style="display:none">Refer a friend will appear here soon.</p>
+        </section>
+
+        <!-- REDEEM A COUPON -->
+        <section class="set-page" id="sp-redeem">
+          <h3 class="sp-title">Redeem a coupon</h3>
+          <p class="sub">Got a code from Trexpanda, a promotion or your company? Enter it to unlock Pro.</p>
+          <div class="inline-form">
+            <input type="text" id="redeem-code" placeholder="Coupon code" autocomplete="off" />
+            <button class="primary" id="btn-redeem">Redeem</button>
+          </div>
+          <span id="redeem-status" class="pill" style="display:none;margin-top:8px"></span>
+          <p class="hint" id="redeem-signin" style="display:none">Sign in first (Account), then redeem your code.</p>
+        </section>
+
+        <!-- GENERAL -->
+        <section class="set-page" id="sp-general">
+        <div class="sgroup">
+          <h3>Appearance</h3>
+          <div class="seg" id="set-theme" role="radiogroup" aria-label="Theme">
+            <button type="button" data-theme="system" role="radio">System</button>
+            <button type="button" data-theme="light" role="radio">Light</button>
+            <button type="button" data-theme="dark" role="radio">Dark</button>
+          </div>
+          <p class="hint">System follows your computer's light or dark mode.</p>
+        </div>
+
+        <div class="sgroup">
+          <h3>Behaviour</h3>
+          <div class="switch"><input type="checkbox" id="set-enabled" /> <label style="margin:0">Expansion enabled</label></div>
+          <div class="switch"><input type="checkbox" id="set-launch" /> <label style="margin:0">Launch at login</label></div>
+          <div class="switch"><input type="checkbox" id="set-suggest" /> <label style="margin:0">Show suggestions while typing a trigger</label></div>
+          <p class="hint" style="margin:2px 0 0">A small popup lists matching snippets and a preview of what each inserts as you type. Use ↑ ↓ and Enter (or click) to insert one, Esc to close, or just keep typing.</p>
+          <div class="switch"><input type="checkbox" id="set-errors" /> <label for="set-errors" style="margin:0">Send automatic error reports</label></div>
+          <p class="hint" style="margin:2px 0 0">When something breaks, Trexpanda sends the error details (with personal details removed) so it can be fixed. Never your snippets or anything you type.</p>
+          <div class="modal-actions" style="justify-content:flex-start">
+            <button class="primary" id="btn-save-settings">Save settings</button>
+          </div>
+        </div>
+
+
+        <div class="sgroup">
+          <h3>Team library source</h3>
+          <p class="sub">Where the shared snippet library lives. Everyone on the team points here and syncs.</p>
+          <label>Source (URL or folder path)</label>
+          <input type="text" id="set-source" placeholder="https://example.com/team-library.json  —or—  /Users/you/Dropbox/Team/" />
+          <p class="hint">Use any web link, or a synced folder (Dropbox / Google&nbsp;Drive / OneDrive / network share). A folder should contain <span class="kbd">team-library.json</span>.</p>
+          <div class="grid2" style="margin-top:6px">
+            <div>
+              <label>Auto-sync every (minutes)</label>
+              <input type="number" id="set-interval" min="1" value="30" />
+            </div>
+            <div>
+              <label>On trigger conflict</label>
+              <select id="set-teamwins">
+                <option value="false">My snippet wins (local override)</option>
+                <option value="true">Team snippet wins (updates enforced)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="sgroup">
+          <h3>Publish (team owners)</h3>
+          <p class="sub">Push your current snippets to a shared folder as <span class="kbd">team-library.json</span> so teammates can sync them.</p>
+          <div class="modal-actions" style="justify-content:flex-start">
+            <button id="btn-choose-folder">Choose folder…</button>
+            <button id="btn-publish">Publish my snippets</button>
+            <span id="publish-status" class="pill"></span>
+          </div>
+        </div>
+
+        <div class="sgroup">
+          <h3>Updates</h3>
+        <div id="updates-card">
+          <div class="list-row" style="margin:0;border:none;background:transparent;padding:0">
+            <div class="who">
+              <strong id="app-version">Trexpanda</strong>
+              <span class="uname" id="update-status">Updates install automatically when you're not typing.</span>
+            </div>
+            <div class="grow"></div>
+            <button id="btn-check-updates">Check for updates</button>
+            <button class="primary" id="btn-install-update" style="display:none">Restart to update</button>
+          </div>
+        </div>
+          <div style="margin-top:10px"><button id="btn-set-shortcuts" type="button">Keyboard shortcuts</button></div>
+        </div>
+        </section>
+
+        <!-- HELP -->
+        <section class="set-page" id="sp-help">
+          <h3 class="sp-title">Help</h3>
+          <div class="srow">
+            <div class="srow-text"><b>Contact support</b><span class="hint">Send us a message. We usually reply within a day.</span></div>
+            <button id="btn-help-contact" type="button">Contact support…</button>
+          </div>
+          <div class="srow">
+            <div class="srow-text"><b>Show the tour</b><span class="hint">A quick look at how Trexpanda works.</span></div>
+            <button id="btn-help-tour" type="button">Show the tour</button>
+          </div>
+          <div class="srow">
+            <div class="srow-text"><b>Keyboard shortcuts</b><span class="hint">Every shortcut in one list. You can also press F1 anywhere.</span></div>
+            <button id="btn-help-shortcuts" type="button">Show shortcuts</button>
+          </div>
+          <h4 class="sp-sub">Your requests</h4>
+          <p class="hint" style="margin-top:0">From the last 90 days. We also reply by email.</p>
+          <div id="help-requests"></div>
+        </section>
+
+        <!-- YOUR DATA AND ACCOUNT -->
+        <section class="set-page" id="sp-data">
+          <h3 class="sp-title">Your data</h3>
+          <p class="sub" style="margin-bottom:10px">Get a copy of everything Trexpanda keeps about your account, plus the snippets and settings on this computer (a .json file).</p>
+          <button id="btn-download-data" type="button">Download my data…</button>
+          <p class="sub" style="margin:14px 0 10px">Or export just your snippets as a spreadsheet (.csv). Free on every plan.</p>
+          <button id="btn-export-csv" type="button">Export snippets…</button>
+
+          <div id="delete-box">
+            <h3 class="sp-title" style="margin-top:26px">Delete account</h3>
+            <p class="sub" style="margin-bottom:6px">Deleting your account removes it for good: your plan, free trial, coupon time, invite rewards, friends, shared libraries and usage numbers. It can't be undone.</p>
+            <p class="hint" style="margin-top:0">Snippets on this computer aren't affected. They stay here.</p>
+            <label for="del-email">To continue, type the email you're signed in with:</label>
+            <input type="text" id="del-email" placeholder="your email address" autocomplete="off" style="max-width:360px" />
+            <p class="hint">Then you'll confirm with a code we email you<span id="del-ts-hint"> (and your authenticator app)</span>.</p>
+            <button class="linklike danger" id="btn-delete-account" type="button">Delete my account…</button>
+          </div>
+          <p class="hint" id="data-signin" style="display:none;margin-top:20px">Sign in to download your account data or delete your account.</p>
+        </section>
+
+      </div>
+      <div class="set-foot"><button class="primary" id="settings-done" type="button">Done</button></div>
+    </div>
+  </div>
+</div>
+
+<!-- CHANGE NAME -->
+<div class="modal-bg" id="dlg-name" role="dialog" aria-modal="true" aria-labelledby="dlg-name-title">
+  <div class="modal small">
+    <h3 id="dlg-name-title">Change name</h3>
+    <label for="nm-display" style="margin-top:0">Your name</label>
+    <input type="text" id="nm-display" maxlength="60" />
+    <label for="nm-username">Username</label>
+    <input type="text" id="nm-username" maxlength="24" />
+    <p class="hint">3–24 characters. Friends add you by this name.</p>
+    <div id="nm-error" class="banner" style="display:none;margin:12px 0 0"></div>
+    <div class="modal-actions"><button class="ghost" id="nm-cancel" type="button">Cancel</button><button class="primary" id="nm-save" type="button">Save</button></div>
+  </div>
+</div>
+
+<!-- CHANGE PASSWORD (signed in) -->
+<div class="modal-bg" id="dlg-password" role="dialog" aria-modal="true" aria-labelledby="dlg-pw-title">
+  <div class="modal small">
+    <h3 id="dlg-pw-title">Change password</h3>
+    <div id="pw-current-wrap">
+      <label for="pw-current" style="margin-top:0">Current password</label>
+      <input type="password" id="pw-current" autocomplete="current-password" />
+    </div>
+    <label for="pw-new">New password</label>
+    <input type="password" id="pw-new" autocomplete="new-password" placeholder="at least 8 characters" />
+    <label for="pw-new2">New password again</label>
+    <input type="password" id="pw-new2" autocomplete="new-password" />
+    <div id="pw-code-wrap" style="display:none">
+      <p class="sub" style="margin:14px 0 0">To confirm it's you, we emailed a 6-digit code to <b id="pw-code-email"></b>.</p>
+      <label for="pw-code">6-digit code</label>
+      <input type="text" id="pw-code" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123 456" />
+    </div>
+    <div id="pw-error" class="banner" style="display:none;margin:12px 0 0"></div>
+    <div class="modal-actions"><button class="ghost" id="pw-cancel" type="button">Cancel</button><button class="primary" id="pw-save" type="button">Change password</button></div>
+  </div>
+</div>
+
+<!-- FORGOT PASSWORD (code from email) -->
+<div class="modal-bg" id="dlg-reset" role="dialog" aria-modal="true" aria-labelledby="dlg-reset-title">
+  <div class="modal small">
+    <h3 id="dlg-reset-title">Choose a new password</h3>
+    <p class="sub" style="margin-top:-6px">If there's an account for <b id="rs-email"></b>, we've emailed it a 6-digit code. The code works for 15 minutes, once.</p>
+    <label for="rs-code" style="margin-top:0">6-digit code</label>
+    <input type="text" id="rs-code" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123 456" />
+    <label for="rs-new">New password</label>
+    <input type="password" id="rs-new" autocomplete="new-password" placeholder="at least 8 characters" />
+    <label for="rs-new2">New password again</label>
+    <input type="password" id="rs-new2" autocomplete="new-password" />
+    <div id="rs-ts-wrap" style="display:none">
+      <label for="rs-ts">Code from your authenticator app</label>
+      <input type="text" id="rs-ts" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123 456" />
+    </div>
+    <div id="rs-error" class="banner" style="display:none;margin:12px 0 0"></div>
+    <div class="modal-actions">
+      <button class="ghost" id="rs-resend" type="button" style="margin-right:auto">Send a new code</button>
+      <button class="ghost" id="rs-cancel" type="button">Cancel</button><button class="primary" id="rs-save" type="button">Save and sign in</button>
+    </div>
+  </div>
+</div>
+
+<!-- DELETE ACCOUNT (code from email, plus two-step) -->
+<div class="modal-bg" id="dlg-delete" role="dialog" aria-modal="true" aria-labelledby="dlg-del-title">
+  <div class="modal small">
+    <h3 id="dlg-del-title">Delete your account?</h3>
+    <p class="sub" style="margin-top:-6px">We emailed a 6-digit code to <b id="dl-email"></b>. Enter it to delete your account for good.</p>
+    <label for="dl-code" style="margin-top:0">Code from the email</label>
+    <input type="text" id="dl-code" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123 456" />
+    <div id="dl-ts-wrap" style="display:none">
+      <label for="dl-ts">Code from your authenticator app</label>
+      <input type="text" id="dl-ts" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123 456" />
+    </div>
+    <div id="dl-error" class="banner" style="display:none;margin:12px 0 0"></div>
+    <div class="modal-actions">
+      <button class="ghost" id="dl-resend" type="button" style="margin-right:auto">Send a new code</button>
+      <button class="ghost" id="dl-cancel" type="button">Cancel</button><button class="primary danger-solid" id="dl-confirm" type="button">Delete my account</button>
+    </div>
+  </div>
+</div>
+
+<!-- WELCOME TOUR (first run, and Settings > Help > Show the tour) -->
+<div class="modal-bg" id="tour" role="dialog" aria-modal="true" aria-labelledby="tour-title">
+  <div class="modal small tour">
+    <div class="tour-art" id="tour-art"></div>
+    <h3 id="tour-title"></h3>
+    <p class="sub" id="tour-text"></p>
+    <div class="tour-dots" id="tour-dots"><span></span><span></span><span></span></div>
+    <div class="modal-actions">
+      <button class="ghost" id="tour-skip" type="button" style="margin-right:auto">Skip</button>
+      <button class="ghost" id="tour-back" type="button">Back</button>
+      <button class="primary" id="tour-next" type="button">Next</button>
     </div>
   </div>
 </div>

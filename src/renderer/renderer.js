@@ -11,6 +11,8 @@ const $ = (id) => document.getElementById(id);
 // ---- tabs -----------------------------------------------------------------
 document.querySelectorAll('.tab').forEach((tab) => {
   tab.addEventListener('click', () => {
+    // Settings is its own window (FilesBolt layout), not a page.
+    if (tab.dataset.view === 'settings') { openSettings('account'); return; }
     document.querySelectorAll('.tab').forEach((t) => t.classList.remove('active'));
     document.querySelectorAll('.view').forEach((v) => v.classList.remove('active'));
     tab.classList.add('active');
@@ -23,7 +25,9 @@ document.querySelectorAll('.tab').forEach((tab) => {
 // ---- render ---------------------------------------------------------------
 function render() {
   const v = document.getElementById('app-version');
-  if (v && state.version) v.textContent = 'Trexpanda version ' + state.version;
+  if (v && state.version) v.textContent = 'You have version ' + state.version + '.';
+  const sv = document.getElementById('set-version');
+  if (sv && state.version) sv.textContent = 'Trexpanda ' + state.version;
   renderUpdateReady();
   renderStatus();
   renderSnippets();
@@ -39,7 +43,6 @@ function planState() { return plan().state || 'signed_out'; }
 function isPaid() { return !!plan().isPaid; }
 function hasAccess() { return !!plan().hasAccess; }
 function canAdd() { return !!plan().canAdd; }
-function canExport() { return !!plan().canExport; }
 function isAdmin() { return !!plan().isAdmin; }
 
 /** Short label + pill class for the current access state. */
@@ -88,21 +91,15 @@ function renderPlan() {
     } else if (planState() === 'trialing' && p.trialDaysLeft <= 5) {
       banner.style.display = 'block'; banner.className = 'banner info';
       banner.innerHTML = '⏳ ' + p.trialDaysLeft + ' day' + (p.trialDaysLeft === 1 ? '' : 's') +
-        ' left in your trial. <a href="#" id="lnk-upgrade1">Subscribe</a> to keep going (and unlock export).';
+        ' left in your trial. <a href="#" id="lnk-upgrade1">Subscribe</a> to keep going.';
     } else {
       banner.style.display = 'none'; banner.innerHTML = '';
     }
     const lu = $('lnk-upgrade1'); if (lu) lu.onclick = (e) => { e.preventDefault(); goToAccountTab(); startUpgrade(); };
-    const lr = $('lnk-redeem1');  if (lr) lr.onclick = (e) => { e.preventDefault(); goToAccountTab(); const el = $('redeem-code'); if (el) el.focus(); };
+    const lr = $('lnk-redeem1');  if (lr) lr.onclick = (e) => { e.preventDefault(); openSettings('redeem'); const el = $('redeem-code'); if (el) el.focus(); };
     const ls = $('lnk-signin1');  if (ls) ls.onclick = (e) => { e.preventDefault(); goToAccountTab(); };
   }
 
-  // Export is paid-only (off during trial and after expiry).
-  const exp = $('btn-export');
-  if (exp) {
-    exp.disabled = !canExport();
-    exp.title = canExport() ? '' : 'Export is available on Pro — subscribe or redeem a code to enable it.';
-  }
 
   // Account panel billing card.
   const bPlan = $('billing-plan'), bSub = $('billing-sub');
@@ -111,11 +108,11 @@ function renderPlan() {
   if (bSub) {
     if (planState() === 'pro') {
       const cpe = p.subStatus && state.plan.currentPeriodEnd;
-      bSub.textContent = 'Unlimited snippets, export, and cloud sync' + (cpe ? ' · renews ' + new Date(cpe).toLocaleDateString() : '');
+      bSub.textContent = 'Unlimited snippets and cloud sync' + (cpe ? ' · renews ' + new Date(cpe).toLocaleDateString() : '');
     } else if (planState() === 'coupon') {
       bSub.textContent = p.unlockedUntil ? 'Unlocked until ' + new Date(p.unlockedUntil).toLocaleDateString() : 'Unlocked — lifetime';
     } else if (planState() === 'trialing') {
-      bSub.textContent = p.trialDaysLeft + ' day' + (p.trialDaysLeft === 1 ? '' : 's') + ' left · export unlocks on Pro';
+      bSub.textContent = p.trialDaysLeft + ' day' + (p.trialDaysLeft === 1 ? '' : 's') + ' left in your free trial';
     } else if (planState() === 'expired') {
       bSub.textContent = 'Trial ended — subscribe or redeem a code to re-enable expansion';
     } else {
@@ -133,11 +130,8 @@ function renderPlan() {
   if (deskTab) deskTab.style.display = isAdmin() ? '' : 'none';
 }
 
-/** Switch to the Account/Friends tab (where billing + redeem live). */
-function goToAccountTab() {
-  const tab = document.querySelector('.tab[data-view="friends"]');
-  if (tab) tab.click();
-}
+/** Open Settings at Account (sign in, plan, security). */
+function goToAccountTab() { openSettings('account'); }
 
 /** Start Stripe Checkout. Requires being signed in (access is account-bound). */
 async function startUpgrade() {
@@ -722,12 +716,7 @@ function importCSV(text) {
 }
 
 function exportCSV() {
-  // Export is a paid-only feature (off during the trial and after it ends).
-  if (!canExport()) {
-    goToAccountTab();
-    billingStatus('Export is a Pro feature. Subscribe or redeem a code to enable it.', 'bad');
-    return;
-  }
+  // Everyone can take their own snippets out, on any plan.
   const list = state.personal || [];
   const lines = ['trigger,replacement,label'];
   list.forEach((s) => {
@@ -770,7 +759,7 @@ $('btn-install-update').addEventListener('click', () => window.api.installUpdate
 
 // Help menu / tray items arrive here.
 if (window.api.onMenu) window.api.onMenu((action) => {
-  if (action === 'check-updates') { showView('settings'); $('updates-card').scrollIntoView({ block: 'center' }); checkUpdates(); }
+  if (action === 'check-updates') { openSettings('general'); $('updates-card').scrollIntoView({ block: 'center' }); checkUpdates(); }
   else if (action === 'shortcuts') openShortcuts();
   else if (action === 'support') showView('support');
 });
@@ -845,6 +834,9 @@ document.addEventListener('keydown', (e) => {
     if ($('confirm').classList.contains('show')) { closeConfirm(false); return; }
     if ($('shortcuts').classList.contains('show')) { closeShortcuts(); return; }
     if (editorOpen) { closeEditor(); return; }
+    const dlg = ['dlg-name', 'dlg-password', 'dlg-reset', 'dlg-delete', 'tour'].find((id) => $(id).classList.contains('show'));
+    if (dlg) { closeDialog(dlg); return; }
+    if ($('settings-win').classList.contains('show')) { closeSettings(); return; }
     return;
   }
   if (editorOpen) {
@@ -852,12 +844,14 @@ document.addEventListener('keydown', (e) => {
     return;
   }
   if ($('confirm').classList.contains('show') || $('shortcuts').classList.contains('show')) return;
+  if (document.querySelector('.modal-bg.show:not(#settings-win)')) return;
   if (e.key === 'F1') { e.preventDefault(); openShortcuts(); return; }
   if (!mod || e.altKey) return;
   const k = e.key.toLowerCase();
+  if ($('settings-win').classList.contains('show') && k !== ',') return;
   if (k === 'n') { e.preventDefault(); showView('snippets'); openEditor(-1); }
   else if (k === 'f') { e.preventDefault(); showView('snippets'); $('snip-search').focus(); $('snip-search').select(); }
-  else if (k === ',') { e.preventDefault(); showView('settings'); }
+  else if (k === ',') { e.preventDefault(); openSettings(); }
 });
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
@@ -1212,7 +1206,17 @@ function renderCloud() {
   const auth = $('auth-panel');
   const acct = $('account-panel');
   const ts = $('twostep-panel');
+  const signed = !!(s.configured && s.signedIn);
   ts.style.display = 'none';
+  // Friends page: the sharing tools need an account.
+  $('friends-panel').style.display = signed ? 'block' : 'none';
+  $('friends-signin').style.display = signed ? 'none' : 'block';
+  // Pages in Settings that need an account.
+  $('ref-signin').style.display = signed ? 'none' : 'block';
+  $('ref-body').style.display = signed ? '' : 'none';
+  $('redeem-signin').style.display = signed ? 'none' : 'block';
+  $('delete-box').style.display = signed ? 'block' : 'none';
+  $('data-signin').style.display = signed ? 'none' : 'block';
   if (!s.configured) {
     un.style.display = 'block';
     un.textContent = "⚠️ Sign-in and sharing are unavailable in this copy of Trexpanda. Please download the latest version from trexpanda.com.";
@@ -1220,7 +1224,7 @@ function renderCloud() {
     return;
   }
   un.style.display = 'none';
-  if (s.signedIn) { auth.style.display = 'none'; acct.style.display = 'block'; renderAccount(); }
+  if (s.signedIn) { auth.style.display = 'none'; acct.style.display = 'block'; renderAccount(); renderFriends(); }
   else if (s.needsTwoStep) {
     auth.style.display = 'none'; acct.style.display = 'none'; ts.style.display = 'block';
     $('ts-email').textContent = (s.user && s.user.email) || 'your account';
@@ -1238,7 +1242,7 @@ function renderTwoStep() {
   state.className = 'chip' + (on ? ' on' : '');
   $('ts-desc').textContent = on
     ? 'Signing in on a new computer asks for a code from your authenticator app.'
-    : 'Ask for a code from Google Authenticator when you sign in on a new computer.';
+    : 'A code from an authenticator app (like Google Authenticator) when you sign in.';
   const settingUp = !!tsFactorId;
   $('btn-ts-on').style.display = !on && !settingUp ? '' : 'none';
   $('btn-ts-off').style.display = on && $('ts-off-box').style.display === 'none' ? '' : 'none';
@@ -1314,7 +1318,12 @@ function renderAccount() {
   renderTwoStep();
   $('me-name').textContent = u.displayName || u.username || 'You';
   $('me-username').textContent = '@' + (u.username || '');
+  $('me-email').textContent = u.email || '';
   $('me-avatar').textContent = initial(u.displayName || u.username);
+  $('del-ts-hint').style.display = cloud.status.twoStep ? '' : 'none';
+}
+
+function renderFriends() {
   $('set-autopublish').checked = !!(state.settings && state.settings.publishToCloud);
 
   const inc = cloud.friends.incoming || [];
@@ -1382,9 +1391,11 @@ function wireCloudRows() {
 }
 
 // ---- cloud actions --------------------------------------------------------
-function authError(msg) {
+/** Message above the sign-in form. Red only for errors; 'info' is blue. */
+function authError(msg, kind) {
   const el = $('auth-error');
   if (!msg) { el.style.display = 'none'; return; }
+  el.className = 'banner' + (kind ? ' ' + kind : '');
   el.style.display = 'block'; el.textContent = msg;
 }
 
@@ -1397,10 +1408,15 @@ async function doSignIn() {
   const res = await cc('signIn', { email, password });
   btn.disabled = false; btn.textContent = 'Sign in';
   if (!res.ok) { authError(res.error); return; }
+  if (res.data && res.data.needsConfirmation) {
+    // Account exists but the email was never confirmed: a new code was sent.
+    showCodeStep(email, 'Your email isn\'t confirmed yet. We sent a new code.');
+    return;
+  }
   $('si-password').value = '';
   await refreshCloud();
   if (res.data && res.data.needsTwoStep) { $('ts-code').focus(); return; }
-  window.api.syncNow();
+  afterSignIn();
 }
 
 async function doSignUp() {
@@ -1410,20 +1426,51 @@ async function doSignUp() {
   const email = $('su-email').value.trim();
   const password = $('su-password').value;
   if (!username || !email || !password) { authError('Username, email and password are required.'); return; }
+  if (password.length < 8) { authError('Use at least 8 characters for your password.'); return; }
   const btn = $('btn-signup'); btn.disabled = true; btn.textContent = 'Creating…';
   const res = await cc('signUp', { email, password, username, displayName });
   btn.disabled = false; btn.textContent = 'Create account';
   if (!res.ok) { authError(res.error); return; }
-  if (res.data && res.data.needsConfirmation) {
-    // Switch tabs first: setAuthMode() clears the banner, so showing the
-    // message before it would hide the instruction the user needs.
-    setAuthMode('signin');
-    $('si-email').value = email;
-    authError('Account created. We sent a confirmation link to ' + email + '. Open it, then sign in here. No email? Check spam, or try again in a few minutes.');
-    return;
-  }
+  if (res.data && res.data.needsConfirmation) { showCodeStep(email); return; }
   await refreshCloud();
-  window.api.syncNow();
+  afterSignIn();
+}
+
+/** Sign-up step 2: type the 6-digit code from the email. */
+function showCodeStep(email, note) {
+  $('auth-signin').style.display = 'none';
+  $('auth-signup').style.display = 'none';
+  document.querySelector('#auth-panel .authtabs').style.display = 'none';
+  $('auth-google').style.display = 'none';
+  $('auth-code').style.display = 'block';
+  $('auth-code').dataset.email = email;
+  $('code-email').textContent = email;
+  $('code-input').value = '';
+  authError(note || '', note ? 'info' : '');
+  $('code-input').focus();
+}
+
+async function doVerifyCode() {
+  authError('');
+  const email = $('auth-code').dataset.email || '';
+  const btn = $('btn-code-verify'); btn.disabled = true; btn.textContent = 'Checking…';
+  const res = await cc('verifySignupCode', { email, code: $('code-input').value });
+  btn.disabled = false; btn.textContent = 'Confirm email';
+  if (!res.ok) { authError(res.error); $('code-input').select(); return; }
+  $('su-password').value = ''; $('si-password').value = '';
+  setAuthMode('signin');
+  await refreshCloud();
+  toast('Your email is confirmed. Welcome to Trexpanda!', 'ok');
+  afterSignIn();
+}
+
+async function doResendCode() {
+  const email = $('auth-code').dataset.email || '';
+  const btn = $('btn-code-resend'); btn.disabled = true;
+  const res = await cc('resendSignupCode', { email });
+  setTimeout(() => { btn.disabled = false; }, 30000);
+  if (!res.ok) { authError(res.error); btn.disabled = false; return; }
+  authError('We sent a new code to ' + email + '.', 'info');
 }
 
 async function doForgotPassword() {
@@ -1433,11 +1480,16 @@ async function doForgotPassword() {
   const btn = $('btn-forgot'); btn.disabled = true;
   const res = await cc('requestPasswordReset', { email });
   btn.disabled = false;
-  // Same message whether or not the address has an account (and for rate limits,
-  // which Supabase only applies to existing accounts), so this can't be used to
-  // check who is registered. Only a malformed address gets its own message.
+  // Same next step whether or not the address has an account, so this can't be
+  // used to check who is registered. Only a malformed address gets its own message.
   if (!res.ok && /Enter the email/.test(res.error || '')) { authError(res.error); return; }
-  authError('If an account exists for ' + email + ', a password-reset link is on its way. It opens a page where you choose a new password. Nothing after a few minutes? Check spam, then try again later.');
+  openReset(email);
+}
+
+/** Everything that should happen once someone is fully signed in. */
+function afterSignIn() {
+  window.api.syncNow();
+  refreshAccountExtras();
 }
 
 async function doGoogle() {
@@ -1452,24 +1504,36 @@ async function doGoogle() {
   if (!res.ok) { authError(res.error || 'Google sign-in failed.'); return; }
   await refreshCloud();
   if (res.data && res.data.needsTwoStep) { $('ts-code').focus(); return; }
-  window.api.syncNow();
+  afterSignIn();
 }
 
+/** Delete account, step 1: the typed email must match, then a code is emailed. */
 async function doDeleteAccount() {
-  const ok = await askConfirm({
-    title: 'Delete your Trexpanda account?',
-    body: 'This permanently deletes your account and everything stored in the cloud: ' +
-      'synced snippets, shared libraries, friends and profile. It cannot be undone.\n\n' +
-      'Snippets on this computer stay on this computer.',
-    ok: 'Delete account', danger: true,
-  });
-  if (!ok) return;
+  const email = $('del-email').value.trim();
+  if (!email) { toast('Type the email you\'re signed in with first.', 'bad'); $('del-email').focus(); return; }
   const btn = $('btn-delete-account'); btn.disabled = true;
-  const res = await cc('deleteAccount');
+  const res = await cc('deleteAccountStart', { email });
   btn.disabled = false;
-  if (!res.ok) { toast(res.error || 'Could not delete your account. Please try again.', 'bad'); return; }
-  if (res.data && res.data.ok === false) { toast(res.data.message || 'Your account could not be deleted yet.', 'bad'); return; }
+  if (!res.ok) { toast(res.error, 'bad'); return; }
+  $('dl-email').textContent = res.data.email;
+  $('dl-code').value = ''; $('dl-ts').value = '';
+  $('dl-ts-wrap').style.display = cloud.status && cloud.status.twoStep ? 'block' : 'none';
+  dlgError('dl-error', '');
+  openDialog('dlg-delete', 'dl-code');
+}
+
+async function doDeleteConfirm() {
+  dlgError('dl-error', '');
+  const btn = $('dl-confirm'); btn.disabled = true; btn.textContent = 'Deleting…';
+  const res = await cc('deleteAccountConfirm', { code: $('dl-code').value, twoStepCode: $('dl-ts').value });
+  btn.disabled = false; btn.textContent = 'Delete my account';
+  if (!res.ok) { dlgError('dl-error', res.error); return; }
+  if (res.data && res.data.ok === false) { dlgError('dl-error', res.data.message || 'Your account could not be deleted yet.'); return; }
+  closeDialog('dlg-delete');
+  $('del-email').value = '';
   await refreshCloud();
+  window.api.syncNow();
+  openSettings('account');
   toast('Your account has been deleted.', 'ok');
 }
 
@@ -1532,14 +1596,368 @@ async function setAutoPublish() {
 }
 
 function setAuthMode(mode) {
-  document.querySelectorAll('.authtab').forEach((t) => t.classList.toggle('active', t.dataset.auth === mode));
+  document.querySelector('#auth-panel .authtabs').style.display = '';
+  $('auth-google').style.display = '';
+  $('auth-code').style.display = 'none';
+  document.querySelectorAll('#auth-panel .authtab').forEach((t) => t.classList.toggle('active', t.dataset.auth === mode));
   $('auth-signin').style.display = mode === 'signin' ? 'block' : 'none';
   $('auth-signup').style.display = mode === 'signup' ? 'block' : 'none';
   authError('');
 }
 
+// ---- Settings window (FilesBolt layout) ------------------------------------
+let settingsPage = 'account';
+
+function openSettings(page) {
+  $('settings-win').classList.add('show');
+  showSettingsPage(page || settingsPage);
+}
+function closeSettings() { $('settings-win').classList.remove('show'); }
+
+function showSettingsPage(page) {
+  settingsPage = page;
+  document.querySelectorAll('.set-nav [data-sp]').forEach((b) => b.classList.toggle('on', b.dataset.sp === page));
+  document.querySelectorAll('.set-page').forEach((p) => p.classList.toggle('on', p.id === 'sp-' + page));
+  $('settings-win').querySelector('.set-scroll').scrollTop = 0;
+  if (page === 'account') { refreshCloud(); refreshAccountExtras(); }
+  else if (page === 'usage') renderUsage();
+  else if (page === 'refer') loadReferral();
+  else if (page === 'help') loadHelpRequests();
+  else if (page === 'general') renderSettings();
+}
+
+function signedIn() { return !!(cloud.status && cloud.status.signedIn); }
+
+/** Small dialogs (change name, password, reset, delete, tour). */
+function openDialog(id, focusId) {
+  $(id).classList.add('show');
+  if (focusId) setTimeout(() => $(focusId).focus(), 30);
+}
+function closeDialog(id) {
+  $(id).classList.remove('show');
+  if (id === 'tour') markTourSeen();
+}
+function dlgError(id, msg, kind) {
+  const el = $(id);
+  if (!msg) { el.style.display = 'none'; return; }
+  el.className = 'banner' + (kind ? ' ' + kind : '');
+  el.textContent = msg; el.style.display = 'block';
+}
+
+// -- account page extras: how they sign in, which emails they get -----------
+let signInHow = { hasPassword: true, email: '' };
+async function refreshAccountExtras() {
+  if (!signedIn()) return;
+  const [how, prefs] = await Promise.all([cc('signInMethods'), cc('emailPrefs')]);
+  if (how.ok && how.data) {
+    signInHow = how.data;
+    $('pw-desc').textContent = signInHow.hasPassword
+      ? 'Change the password you sign in with.'
+      : 'You sign in with Google. Add a password to also sign in with your email.';
+    $('btn-change-password').textContent = signInHow.hasPassword ? 'Change…' : 'Add…';
+  }
+  const p = prefs.ok ? prefs.data : null;
+  $('email-prefs').style.display = p ? 'block' : 'none';
+  $('email-prefs-off').style.display = p ? 'none' : 'block';
+  if (p) {
+    $('ep-news').checked = !!p.news;
+    $('ep-monthly').checked = p.monthly !== false;
+    $('ep-trial').checked = p.trial !== false;
+  }
+}
+
+async function saveEmailPref(key, el) {
+  const res = await cc('setEmailPrefs', { [key]: el.checked });
+  if (!res.ok) { el.checked = !el.checked; toast(res.error, 'bad'); return; }
+  toast(el.checked ? 'You\'ll get these emails' : 'You won\'t get these emails any more', 'ok');
+}
+
+// -- change name -------------------------------------------------------------
+function openChangeName() {
+  const u = (cloud.status && cloud.status.user) || {};
+  $('nm-display').value = u.displayName || '';
+  $('nm-username').value = u.username || '';
+  dlgError('nm-error', '');
+  openDialog('dlg-name', 'nm-display');
+}
+async function saveName() {
+  const u = (cloud.status && cloud.status.user) || {};
+  const displayName = $('nm-display').value.trim();
+  const username = $('nm-username').value.trim();
+  const patch = {};
+  if (displayName !== (u.displayName || '')) patch.displayName = displayName;
+  if (username !== (u.username || '')) patch.username = username;
+  if (!Object.keys(patch).length) { closeDialog('dlg-name'); return; }
+  const b = $('nm-save'); b.disabled = true;
+  const res = await cc('updateProfile', patch);
+  b.disabled = false;
+  if (!res.ok) { dlgError('nm-error', res.error); return; }
+  closeDialog('dlg-name');
+  await refreshCloud();
+  toast('Name saved', 'ok');
+}
+
+// -- change password (signed in) --------------------------------------------
+function openChangePassword() {
+  ['pw-current', 'pw-new', 'pw-new2', 'pw-code'].forEach((id) => { $(id).value = ''; });
+  $('pw-current-wrap').style.display = signInHow.hasPassword ? 'block' : 'none';
+  $('pw-code-wrap').style.display = 'none';
+  $('dlg-pw-title').textContent = signInHow.hasPassword ? 'Change password' : 'Add a password';
+  dlgError('pw-error', '');
+  openDialog('dlg-password', signInHow.hasPassword ? 'pw-current' : 'pw-new');
+}
+async function savePassword() {
+  dlgError('pw-error', '');
+  const next = $('pw-new').value;
+  if (next.length < 8) { dlgError('pw-error', 'Use at least 8 characters for your new password.'); return; }
+  if (next !== $('pw-new2').value) { dlgError('pw-error', 'The two new passwords don\'t match.'); return; }
+  const needCode = $('pw-code-wrap').style.display !== 'none';
+  const b = $('pw-save'); b.disabled = true; b.textContent = 'Saving…';
+  const res = await cc('changePassword', { current: $('pw-current').value, next, code: needCode ? $('pw-code').value : undefined });
+  b.disabled = false; b.textContent = 'Change password';
+  if (!res.ok) { dlgError('pw-error', res.error); return; }
+  if (res.data && res.data.needsCode) {
+    $('pw-code-email').textContent = res.data.email || 'your email';
+    $('pw-code-wrap').style.display = 'block';
+    $('pw-code').focus();
+    return;
+  }
+  closeDialog('dlg-password');
+  signInHow.hasPassword = true;
+  refreshAccountExtras();
+  toast('Password changed', 'ok');
+}
+
+// -- forgot password: code from the email ------------------------------------
+let resetVerified = false;
+function openReset(email) {
+  resetVerified = false;
+  $('rs-email').textContent = email;
+  $('dlg-reset').dataset.email = email;
+  ['rs-code', 'rs-new', 'rs-new2', 'rs-ts'].forEach((id) => { $(id).value = ''; });
+  $('rs-code').disabled = false;
+  $('rs-ts-wrap').style.display = 'none';
+  dlgError('rs-error', '');
+  openDialog('dlg-reset', 'rs-code');
+}
+async function saveReset() {
+  dlgError('rs-error', '');
+  const email = $('dlg-reset').dataset.email || '';
+  const password = $('rs-new').value;
+  if (password.length < 8) { dlgError('rs-error', 'Use at least 8 characters for your new password.'); return; }
+  if (password !== $('rs-new2').value) { dlgError('rs-error', 'The two new passwords don\'t match.'); return; }
+  const b = $('rs-save'); b.disabled = true;
+  try {
+    if (!resetVerified) {
+      const v = await cc('verifyResetCode', { email, code: $('rs-code').value });
+      if (!v.ok) { dlgError('rs-error', v.error); return; }
+      resetVerified = true;
+      $('rs-code').disabled = true;
+      if (v.data && v.data.needsTwoStep) {
+        $('rs-ts-wrap').style.display = 'block';
+        dlgError('rs-error', 'Two-step sign-in is on. Enter the code from your authenticator app too.', 'info');
+        $('rs-ts').focus();
+        return;
+      }
+    }
+    if ($('rs-ts-wrap').style.display !== 'none') {
+      const t = await cc('twoStepVerify', $('rs-ts').value);
+      if (!t.ok) { dlgError('rs-error', t.error); return; }
+    }
+    const r = await cc('setNewPassword', { password });
+    if (!r.ok) { dlgError('rs-error', r.error); return; }
+    closeDialog('dlg-reset');
+    $('si-password').value = '';
+    await refreshCloud();
+    afterSignIn();
+    toast('New password saved. You\'re signed in.', 'ok');
+  } finally { b.disabled = false; }
+}
+async function resendReset() {
+  const email = $('dlg-reset').dataset.email || '';
+  const b = $('rs-resend'); b.disabled = true;
+  await cc('requestPasswordReset', { email });
+  setTimeout(() => { b.disabled = false; }, 30000);
+  resetVerified = false; $('rs-code').disabled = false; $('rs-code').value = '';
+  dlgError('rs-error', 'If there\'s an account for ' + email + ', a new code is on its way.', 'info');
+}
+async function resendDelete() {
+  const b = $('dl-resend'); b.disabled = true;
+  const res = await cc('deleteAccountStart', { email: $('dl-email').textContent });
+  setTimeout(() => { b.disabled = false; }, 30000);
+  dlgError('dl-error', res.ok ? 'We sent a new code.' : res.error, res.ok ? 'info' : '');
+}
+
+// -- email changes go through support ----------------------------------------
+function changeEmailViaSupport() {
+  closeSettings();
+  openSupport('report');
+  $('sup-kind').value = 'question';
+  $('sup-title').value = 'Change my account email';
+  $('sup-desc').value = 'Please change the email on my Trexpanda account to: ';
+  $('sup-desc').focus();
+}
+
+// -- usage -------------------------------------------------------------------
+function renderUsage() {
+  const t = (state.usage && state.usage.totals) || {};
+  const wpm = Math.max(5, Number((state.settings || {}).typingWpm) || 35);
+  const words = (t.savedChars || 0) / 5;
+  $('us-time').textContent = fmtDuration(words / wpm);
+  $('us-exp').textContent = (t.expansions || 0).toLocaleString();
+  $('us-words').textContent = Math.round(words).toLocaleString();
+  $('us-since').textContent = t.since ? ' since ' + fmtShortDate(t.since) : '';
+  $('us-exp-l').textContent = 'Expansions' + (t.devices > 1 ? ' across ' + t.devices + ' devices' : '');
+  const top = (state.personal || []).map((s) => ({ s, n: usageFor(s).count || 0 }))
+    .filter((x) => x.n > 0).sort((a, b) => b.n - a.n).slice(0, 5);
+  $('us-top').innerHTML = top.length
+    ? top.map((x) => `<div class="us-top-row"><b>${esc(x.s.trigger)}</b><span class="grow">${esc(x.s.label || '')}</span><span>${x.n.toLocaleString()} ×</span></div>`).join('')
+    : '<p class="hint">Use a snippet and it shows up here.</p>';
+}
+
+// -- refer a friend ----------------------------------------------------------
+let referral = null;
+async function loadReferral() {
+  if (!signedIn()) return;
+  const res = await cc('myReferral');
+  referral = res.ok ? res.data : null;
+  $('ref-off').style.display = referral ? 'none' : 'block';
+  $('ref-body').style.display = referral ? '' : 'none';
+  if (!referral) return;
+  $('ref-code').textContent = referral.code;
+  const j = referral.joined || 0; const m = referral.months_earned || 0;
+  $('ref-stats').textContent = j + ' friend' + (j === 1 ? '' : 's') + ' joined · ' + m + ' free month' + (m === 1 ? '' : 's') + ' earned';
+  $('ref-use').style.display = referral.can_use_code ? 'block' : 'none';
+}
+function inviteText() {
+  return 'I use Trexpanda to type less: short triggers like ;addr turn into full text anywhere. ' +
+    'Get it at https://trexpanda.com and enter my invite code ' + (referral && referral.code) + ' in Settings > Refer a friend.';
+}
+async function copyText(text, done) {
+  try { await navigator.clipboard.writeText(text); toast(done, 'ok'); }
+  catch (_) { toast('Could not copy. Select the code and copy it yourself.', 'bad'); }
+}
+async function useReferral() {
+  const b = $('btn-ref-use'); b.disabled = true;
+  const res = await cc('useReferralCode', $('ref-input').value);
+  b.disabled = false;
+  if (!res.ok) { pill('ref-status', res.error, 'bad'); return; }
+  pill('ref-status', 'Thanks! Your friend gets a free month of Pro.', 'ok');
+  $('ref-input').value = '';
+  loadReferral();
+}
+
+// -- help: your requests -----------------------------------------------------
+async function loadHelpRequests() {
+  const box = $('help-requests');
+  if (!signedIn()) { box.innerHTML = '<p class="hint">Sign in to see your requests.</p>'; return; }
+  box.innerHTML = '<p class="hint">Loading…</p>';
+  const r = await cc('supportMyTickets');
+  if (!r.ok) { box.innerHTML = '<p class="hint">Your requests can\'t be shown right now.</p>'; return; }
+  const since = Date.now() - 90 * 864e5;
+  const list = (r.data || []).filter((t) => Date.parse(t.updated_at || t.created_at || 0) >= since);
+  box.innerHTML = list.length ? list.map((t) => `
+    <div class="list-row"><div class="who grow"><strong>${esc(t.title)} <span class="uname" style="display:inline">${esc(t.ref)}</span></strong>
+      <span class="uname">${esc(t.status_label || t.status)} · ${esc(new Date(t.updated_at || t.created_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }))}</span></div>
+      <button type="button" data-help-ref="${esc(t.ref)}">Open</button></div>`).join('')
+    : '<p class="hint">No requests yet.</p>';
+  box.querySelectorAll('[data-help-ref]').forEach((b) => b.addEventListener('click', () => {
+    closeSettings(); showView('support'); openMyTicket(b.dataset.helpRef);
+  }));
+}
+
+// -- your data ---------------------------------------------------------------
+async function downloadMyData() {
+  const b = $('btn-download-data'); b.disabled = true; b.textContent = 'Preparing…';
+  const res = await cc('downloadMyData');
+  b.disabled = false; b.textContent = 'Download my data…';
+  if (!res.ok) { toast(res.error || 'Could not prepare your data.', 'bad'); return; }
+  const blob = new Blob([JSON.stringify(res.data, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'trexpanda-my-data-' + new Date().toISOString().slice(0, 10) + '.json';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  toast('Your data is saved in your Downloads folder', 'ok');
+}
+
+// -- welcome tour (3 steps) ----------------------------------------------------
+const TOUR = [
+  { title: 'Type a trigger, get the full text',
+    text: 'Type a short trigger like ;addr in any app (email, chat, documents) and Trexpanda replaces it with your saved text.',
+    art: '<div><span class="kbd">;addr</span> &nbsp;→&nbsp; 12 Market Street, Springfield</div>' },
+  { title: 'Make your own snippets',
+    text: 'Choose New snippet on My Snippets. Give it a trigger and the text it should type. Press / or ; and a few letters to pick from a list.',
+    art: '<div><span class="kbd">Ctrl+N</span> &nbsp;New snippet</div><div class="hint" style="margin:0">↑ ↓ and Enter to choose</div>' },
+  { title: 'Your snippets stay private',
+    text: 'Snippets live on this computer. They are only shared with friends or your team if you choose to share a library.',
+    art: '<div style="font-size:28px">🔒</div>' },
+];
+let tourStep = 0;
+function openTour() { tourStep = 0; renderTour(); openDialog('tour', 'tour-next'); }
+function renderTour() {
+  const t = TOUR[tourStep];
+  $('tour-title').textContent = t.title;
+  $('tour-text').textContent = t.text;
+  $('tour-art').innerHTML = t.art;
+  $('tour-dots').querySelectorAll('span').forEach((d, i) => d.classList.toggle('on', i === tourStep));
+  $('tour-back').style.visibility = tourStep ? 'visible' : 'hidden';
+  $('tour-next').textContent = tourStep === TOUR.length - 1 ? 'Done' : 'Next';
+}
+function markTourSeen() { try { localStorage.setItem('tourSeen', '1'); } catch (_) {} }
+function maybeShowTour() {
+  let seen = false;
+  try { seen = localStorage.getItem('tourSeen') === '1'; } catch (_) { seen = true; }
+  if (!seen) setTimeout(openTour, 600);
+}
+
+(function wireSettings() {
+  document.querySelectorAll('.set-nav [data-sp]').forEach((b) => b.addEventListener('click', () => showSettingsPage(b.dataset.sp)));
+  $('settings-done').addEventListener('click', closeSettings);
+  $('settings-win').addEventListener('click', (e) => { if (e.target.id === 'settings-win') closeSettings(); });
+  $('btn-friends-signin').addEventListener('click', () => openSettings('account'));
+  $('btn-change-name').addEventListener('click', openChangeName);
+  $('nm-save').addEventListener('click', saveName);
+  $('nm-cancel').addEventListener('click', () => closeDialog('dlg-name'));
+  $('btn-change-password').addEventListener('click', openChangePassword);
+  $('pw-save').addEventListener('click', savePassword);
+  $('pw-cancel').addEventListener('click', () => closeDialog('dlg-password'));
+  $('btn-change-email').addEventListener('click', changeEmailViaSupport);
+  [['ep-news', 'news'], ['ep-monthly', 'monthly'], ['ep-trial', 'trial']].forEach(([id, k]) =>
+    $(id).addEventListener('change', () => saveEmailPref(k, $(id))));
+  $('btn-code-verify').addEventListener('click', doVerifyCode);
+  $('btn-code-resend').addEventListener('click', doResendCode);
+  $('btn-code-back').addEventListener('click', () => setAuthMode('signup'));
+  $('rs-save').addEventListener('click', saveReset);
+  $('rs-cancel').addEventListener('click', () => closeDialog('dlg-reset'));
+  $('rs-resend').addEventListener('click', resendReset);
+  $('dl-confirm').addEventListener('click', doDeleteConfirm);
+  $('dl-cancel').addEventListener('click', () => closeDialog('dlg-delete'));
+  $('dl-resend').addEventListener('click', resendDelete);
+  $('btn-ref-copy-invite').addEventListener('click', () => copyText(inviteText(), 'Invite copied'));
+  $('btn-ref-copy-code').addEventListener('click', () => copyText(referral ? referral.code : '', 'Code copied'));
+  $('btn-ref-email').addEventListener('click', () => {
+    window.open('mailto:?subject=' + encodeURIComponent('Try Trexpanda') + '&body=' + encodeURIComponent(inviteText()));
+  });
+  $('btn-ref-use').addEventListener('click', useReferral);
+  $('btn-help-contact').addEventListener('click', () => { closeSettings(); openSupport('report'); });
+  $('btn-help-tour').addEventListener('click', openTour);
+  $('btn-help-shortcuts').addEventListener('click', openShortcuts);
+  $('btn-set-shortcuts').addEventListener('click', openShortcuts);
+  $('btn-download-data').addEventListener('click', downloadMyData);
+  $('btn-export-csv').addEventListener('click', exportCSV);
+  $('tour-next').addEventListener('click', () => { if (tourStep < TOUR.length - 1) { tourStep++; renderTour(); } else closeDialog('tour'); });
+  $('tour-back').addEventListener('click', () => { if (tourStep > 0) { tourStep--; renderTour(); } });
+  $('tour-skip').addEventListener('click', () => closeDialog('tour'));
+  // Enter submits code boxes and dialogs.
+  [['code-input', doVerifyCode], ['rs-code', () => $('rs-new').focus()], ['rs-new2', saveReset], ['rs-ts', saveReset],
+   ['pw-new2', savePassword], ['pw-code', savePassword], ['nm-username', saveName], ['dl-code', doDeleteConfirm],
+   ['dl-ts', doDeleteConfirm], ['ref-input', useReferral], ['del-email', doDeleteAccount], ['redeem-code', doRedeem]]
+    .forEach(([id, fn]) => $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); fn(); } }));
+})();
+
 // ---- cloud wire-up --------------------------------------------------------
-document.querySelectorAll('.authtab').forEach((t) =>
+document.querySelectorAll('#auth-panel .authtab').forEach((t) =>
   t.addEventListener('click', () => setAuthMode(t.dataset.auth)));
 $('btn-google').addEventListener('click', doGoogle);
 $('btn-signin').addEventListener('click', doSignIn);
@@ -1562,4 +1980,5 @@ window.addEventListener('focus', () => {
 });
 
 refresh();
-refreshCloud();
+refreshCloud().then(() => { if (signedIn()) refreshAccountExtras(); });
+maybeShowTour();
