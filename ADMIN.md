@@ -35,6 +35,8 @@ desktop app's Support desk.
    which will say "Not authorized" for a session without it. Use the web console.
    Forgot password on the console's sign-in page emails a 6-digit code: paste the new `reset-password` template
    from `supabase/email-templates/` into the dashboard so the email carries the code.
+   For **Sign in with Google** on the console, add the console's address under Authentication → URL Configuration →
+   Redirect URLs (the full `https://trexpanda.com/console-…/` address from the table above).
 2. **Edge Function**: `supabase functions deploy admin-actions` (uses the existing `STRIPE_SECRET_KEY`).
 3. **Auth**: Authentication → Multi-factor → TOTP must be enabled (it is by default). Paste the templates from
    `supabase/email-templates/` into Authentication → Emails → Templates.
