@@ -1,3 +1,5 @@
+-- Admin tools need two-step sign-in (20261212_admin_console.sql); these tests act as aal2 sessions.
+select set_config('request.jwt.claim.aal','aal2',false);
 -- Row-level security regression tests for the 2026-10-17 hardening (F1-F4).
 -- Loaded by run.sh after 00_supabase_stub.sql, schema.sql, 10_fixtures.sql,
 -- billing.sql, the migration (twice), then schema.sql + billing.sql AGAIN, so the
