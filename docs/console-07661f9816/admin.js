@@ -173,10 +173,16 @@
       // remove an unfinished setup from before, then start fresh
       for (var f of (u.factors || [])) if (f.status !== 'verified') await authCall('factors/' + f.id, null, 'DELETE').catch(function () {});
       var r = await authCall('factors', { factor_type: 'totp', friendly_name: 'Trexpanda admin ' + new Date().toISOString().slice(0, 10) });
-      factorId = r.id; $('setup-qr').src = r.totp.qr_code; $('setup-secret').textContent = r.totp.secret;
+      factorId = r.id; $('setup-qr').src = qrSrc(r.totp.qr_code); $('setup-secret').textContent = r.totp.secret;
       $('setup-start').hidden = true; $('setup-scan').hidden = false; $('in-setup-code').focus();
     } catch (err) { say('m-setup', err.message, 'bad'); }
   };
+  // The auth server returns the QR code as plain SVG text (older versions: a data: URL). Make it an image address.
+  function qrSrc(q) {
+    q = String(q || '');
+    if (/^data:/.test(q)) { var i = q.indexOf(','); if (/;base64,/.test(q)) return q; var body = q.slice(i + 1); try { body = decodeURIComponent(body); } catch (e) {} return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(body); }
+    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(q);
+  }
   $('f-setup').onsubmit = async function (e) {
     e.preventDefault(); say('m-setup', 'Checking…');
     try { await verify($('in-setup-code').value.trim(), 'm-setup'); toast('Two-step sign-in is on'); await route(); }

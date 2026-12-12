@@ -75,3 +75,15 @@ console.log('admin page: ' + n + ' passed');
   console.log('  ok  console address is unlisted');
 }
 
+// The two-step QR code shows whether the auth server sends plain SVG or a data: URL.
+{
+  const m = js.match(/function qrSrc\(q\) \{[\s\S]*?\n  \}/);
+  assert(m, 'qrSrc missing');
+  const qrSrc = new Function(m[0] + '; return qrSrc;')();
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><rect fill="#000" width="1" height="1"/></svg>';
+  assert.strictEqual(qrSrc(svg), 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg));
+  assert(!/#/.test(qrSrc('data:image/svg+xml;utf-8,' + svg)), 'raw # in a data URL cuts the image');
+  assert.strictEqual(qrSrc('data:image/png;base64,AAAA'), 'data:image/png;base64,AAAA');
+  console.log('  ok  two-step QR code works with plain SVG and data: URLs');
+}
+
