@@ -250,14 +250,14 @@ Deno.serve(async (req) => {
           if (!customer) { result = []; break; }
         }
         const charges = await stripe.charges.list({ limit: 50, ...(customer ? { customer } : {}), expand: ['data.customer'] });
-        const custIds = [...new Set(charges.data.map((c) => (typeof c.customer === 'string' ? c.customer : c.customer?.id)).filter(Boolean))] as string[];
+        const custIds = [...new Set(charges.data.map((c: Stripe.Charge) => (typeof c.customer === 'string' ? c.customer : c.customer?.id)).filter(Boolean))] as string[];
         const subs = custIds.length
           ? (await service.from('subscriptions').select('user_id, stripe_customer_id, status, cancel_at_period_end, current_period_end').in('stripe_customer_id', custIds)).data ?? []
           : [];
-        result = charges.data.map((c) => {
+        result = charges.data.map((c: Stripe.Charge) => {
           const cust = typeof c.customer === 'object' && c.customer && !('deleted' in c.customer) ? c.customer as Stripe.Customer : null;
           const cid = typeof c.customer === 'string' ? c.customer : cust?.id;
-          const s = subs.find((x) => x.stripe_customer_id === cid);
+          const s = subs.find((x: { stripe_customer_id: string | null }) => x.stripe_customer_id === cid);
           return {
             id: c.id, created: c.created, email: cust?.email ?? c.billing_details?.email ?? null,
             amount: money(c.amount, c.currency), refunded: money(c.amount_refunded, c.currency),
@@ -302,7 +302,7 @@ Deno.serve(async (req) => {
       }
       case 'discounts_list': {
         const promos = await stripe.promotionCodes.list({ limit: 100, expand: ['data.coupon'] });
-        result = promos.data.map((p) => ({
+        result = promos.data.map((p: Stripe.PromotionCode) => ({
           id: p.id, code: p.code, active: p.active, times_redeemed: p.times_redeemed, max_redemptions: p.max_redemptions,
           expires_at: p.expires_at, first_time: !!p.restrictions?.first_time_transaction,
           percent_off: p.coupon.percent_off, amount_off: p.coupon.amount_off ? money(p.coupon.amount_off, p.coupon.currency ?? 'usd') : null,
