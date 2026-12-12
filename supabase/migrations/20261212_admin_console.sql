@@ -386,20 +386,29 @@ create trigger trexpanda_desk_on_comment after insert on public.support_comments
 -- Sender + timers (service_role only: Apps Script)
 -- =========================================================================
 
--- Claim up to p_limit emails. Returns what the templates need; marks them 'sending'.
--- Rows stuck in 'sending' for 30 minutes (a crashed run) are retried.
-create or replace function public.email_claim(p_limit integer default 20)
+-- Claim up to p_limit account/ticket emails plus up to p_campaign_limit newsletter emails
+-- (newsletters trickle out so a big send never uses up the daily sending limit).
+-- Returns what the templates need; marks them 'sending'. Rows stuck in 'sending' for
+-- 30 minutes (a crashed run) are retried.
+drop function if exists public.email_claim(integer);
+create or replace function public.email_claim(p_limit integer default 20, p_campaign_limit integer default 7)
   returns jsonb language plpgsql security definer set search_path = public, auth as $$
 declare v jsonb;
 begin
   update public.email_queue set status = 'queued'
     where status = 'sending' and claimed_at < now() - interval '30 minutes' and attempts < 3;
-  with picked as (
+  with acct as (
     select q.id from public.email_queue q
-    where q.status = 'queued'
-    order by (q.campaign_id is not null), q.id     -- account and ticket mail before newsletters
-    limit greatest(1, least(coalesce(p_limit, 20), 100))
+    where q.status = 'queued' and q.campaign_id is null
+    order by q.id limit greatest(0, least(coalesce(p_limit, 20), 100))
     for update skip locked
+  ), news as (
+    select q.id from public.email_queue q
+    where q.status = 'queued' and q.campaign_id is not null
+    order by (q.payload ? 'test') desc, q.id limit greatest(0, least(coalesce(p_campaign_limit, 7), 100))
+    for update skip locked
+  ), picked as (
+    select id from acct union all select id from news
   ), upd as (
     update public.email_queue q set status = 'sending', claimed_at = now(), attempts = attempts + 1
     from picked where q.id = picked.id
@@ -1170,7 +1179,7 @@ begin
   end loop;
   -- the sender (service_role) only
   foreach f in array array[
-    'public.email_claim(integer)', 'public.email_mark(bigint,boolean,text)', 'public.email_schedule_daily()',
+    'public.email_claim(integer,integer)', 'public.email_mark(bigint,boolean,text)', 'public.email_schedule_daily()',
     'public.email_schedule_monthly()', 'public.desk_sweep()', 'public.desk_ingest_email(jsonb)'] loop
     execute format('revoke execute on function %s from public, anon, authenticated', f);
     execute format('grant execute on function %s to service_role', f);

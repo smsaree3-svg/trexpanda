@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Trexpanda admin</title>
+<link rel="icon" href="/icon.png">
+<link rel="stylesheet" href="admin.css">
+</head>
+<body>
+<!-- Trexpanda admin console. Sign-in only; every admin needs two-step sign-in.
+     The page holds no secrets: the database and the admin-actions function decide
+     what each account can see and do. -->
+<header class="top">
+  <a class="brand" href="/admin/"><img src="/icon.png" alt="">Trexpanda <span>admin</span></a>
+  <div class="who"><span id="who"></span><button class="btn small" id="signout" hidden>Sign out</button></div>
+</header>
+
+<!-- sign in -->
+<main id="auth" class="auth">
+  <section class="card narrow" id="s-signin">
+    <h1>Sign in</h1>
+    <p class="help">For Trexpanda admins only.</p>
+    <form id="f-signin">
+      <label for="in-email">Email</label><input id="in-email" type="email" autocomplete="username" required>
+      <label for="in-pass">Password</label><input id="in-pass" type="password" autocomplete="current-password" required>
+      <div class="actions"><button class="btn primary" type="submit">Sign in</button><button class="btn link" type="button" id="b-forgot">Forgot password?</button></div>
+    </form>
+    <p class="msg" id="m-signin"></p>
+  </section>
+
+  <section class="card narrow" id="s-code" hidden>
+    <h1>Two-step code</h1>
+    <p class="help">Enter the 6-digit code from your authenticator app.</p>
+    <form id="f-code">
+      <label for="in-code">Code</label><input id="in-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required>
+      <div class="actions"><button class="btn primary" type="submit">Continue</button><button class="btn" type="button" id="b-code-back">Back</button></div>
+    </form>
+    <p class="msg" id="m-code"></p>
+  </section>
+
+  <section class="card narrow" id="s-setup" hidden>
+    <h1>Turn on two-step sign-in</h1>
+    <p class="help">Every admin must use two-step sign-in. You can't use the console until it's on.</p>
+    <div id="setup-start"><div class="actions"><button class="btn primary" id="b-setup">Set up</button><button class="btn" id="b-setup-back">Back</button></div></div>
+    <div id="setup-scan" hidden>
+      <ol class="steps"><li>Open an authenticator app (Google Authenticator, 1Password, Authy…).</li><li>Scan this QR code, or type the key.</li><li>Enter the 6-digit code it shows.</li></ol>
+      <div class="qr"><img id="setup-qr" alt="QR code for your authenticator app"></div>
+      <p class="help">Key: <code id="setup-secret"></code></p>
+      <form id="f-setup">
+        <label for="in-setup-code">Code</label><input id="in-setup-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required>
+        <div class="actions"><button class="btn primary" type="submit">Turn on</button></div>
+      </form>
+    </div>
+    <p class="msg" id="m-setup"></p>
+  </section>
+</main>
+
+<!-- console -->
+<div id="app" hidden>
+  <nav class="jump" id="jump" aria-label="Sections"></nav>
+  <main class="content">
+    <section id="v-overview" class="view"></section>
+    <section id="v-support" class="view"></section>
+    <section id="v-coupons" class="view"></section>
+    <section id="v-accounts" class="view"></section>
+    <section id="v-payments" class="view"></section>
+    <section id="v-errors" class="view"></section>
+    <section id="v-emails" class="view"></section>
+    <section id="v-activity" class="view"></section>
+    <section id="v-send" class="view"></section>
+    <section id="v-admins" class="view"></section>
+  </main>
+</div>
+
+<!-- dialog -->
+<div class="scrim" id="dlg" hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-title">
+    <h2 id="dlg-title"></h2>
+    <div id="dlg-body"></div>
+    <div class="actions right"><button class="btn" id="dlg-cancel">Cancel</button><button class="btn primary" id="dlg-ok">OK</button></div>
+  </div>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script src="email-templates.js"></script>
+<script src="admin.js"></script>
+</body>
+</html>

@@ -143,7 +143,7 @@ end $$;
 begin;
 set local role service_role;
 do $$ declare c jsonb; v_id bigint; begin
-  c := public.email_claim(100);
+  c := public.email_claim(100, 100);
   if jsonb_array_length(c) < 5 then raise exception 'A6 FAIL: claimed %', jsonb_array_length(c); end if;
   if exists (select 1 from jsonb_array_elements(c) e where coalesce(e->>'to', '') = '' and e->>'kind' <> 'ticket_alert') then
     raise exception 'A6 FAIL: a claimed email has no recipient'; end if;
@@ -153,7 +153,7 @@ do $$ declare c jsonb; v_id bigint; begin
   v_id := (c->1->>'id')::bigint;
   perform public.email_mark(v_id, false, 'boom');
   if (select status from public.email_queue where id = v_id) <> 'queued' then raise exception 'A6 FAIL: retry'; end if;
-  if jsonb_array_length(public.email_claim(100)) <> 1 then raise exception 'A6 FAIL: only the retried one is claimable'; end if;
+  if jsonb_array_length(public.email_claim(100, 100)) <> 1 then raise exception 'A6 FAIL: only the retried one is claimable'; end if;
 end $$;
 commit;
 update public.email_queue set status = 'sent' where status in ('sending','queued');
