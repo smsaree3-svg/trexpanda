@@ -48,11 +48,12 @@ function planBadge() {
   switch (p.state) {
     case 'pro':      return { text: 'Pro · active', cls: 'ok' };
     case 'coupon':   return { text: p.unlockedUntil ? 'Unlocked' : 'Unlocked · lifetime', cls: 'ok' };
+    // Red is only for errors. Plan reminders are blue (info) or amber (running out).
     case 'trialing': return { text: 'Trial · ' + p.trialDaysLeft + ' day' + (p.trialDaysLeft === 1 ? '' : 's') + ' left',
-                              cls: p.trialDaysLeft <= 3 ? 'bad' : '' };
+                              cls: p.trialDaysLeft <= 3 ? 'warn' : '' };
     case 'expired':  return { text: 'Free: ' + (p.dailyRemaining || 0) + ' of ' + (p.dailyLimit || 0) + ' today',
-                              cls: (p.dailyRemaining || 0) > 0 ? '' : 'bad' };
-    default:         return { text: 'Sign in to start trial', cls: 'bad' };
+                              cls: (p.dailyRemaining || 0) > 0 ? '' : 'warn' };
+    default:         return { text: 'Sign in to start trial', cls: 'info' };
   }
 }
 
@@ -72,7 +73,7 @@ function renderPlan() {
   const banner = $('plan-banner');
   if (banner) {
     if (planState() === 'expired') {
-      banner.style.display = 'block'; banner.className = 'banner';
+      banner.style.display = 'block'; banner.className = 'banner warn';
       const rem = p.dailyRemaining || 0;
       const lim = p.dailyLimit || 0;
       banner.innerHTML = (rem > 0
@@ -81,11 +82,11 @@ function renderPlan() {
         '<a href="#" id="lnk-upgrade1">Subscribe</a> for unlimited, or ' +
         '<a href="#" id="lnk-redeem1">redeem a code</a>.';
     } else if (planState() === 'signed_out') {
-      banner.style.display = 'block'; banner.className = 'banner';
+      banner.style.display = 'block'; banner.className = 'banner info';
       banner.innerHTML = '👋 Sign in to start your <b>30-day free trial</b>. ' +
         '<a href="#" id="lnk-signin1">Go to Account</a>.';
     } else if (planState() === 'trialing' && p.trialDaysLeft <= 5) {
-      banner.style.display = 'block'; banner.className = 'banner';
+      banner.style.display = 'block'; banner.className = 'banner info';
       banner.innerHTML = '⏳ ' + p.trialDaysLeft + ' day' + (p.trialDaysLeft === 1 ? '' : 's') +
         ' left in your trial. <a href="#" id="lnk-upgrade1">Subscribe</a> to keep going (and unlock export).';
     } else {
@@ -376,6 +377,7 @@ function renderTeam() {
   rows.innerHTML = '';
   const list = state.team || [];
   $('team-empty').style.display = list.length ? 'none' : 'block';
+  $('team-table').style.display = list.length ? '' : 'none';
   list.forEach((s) => {
     const tr = document.createElement('tr');
     tr.innerHTML =
@@ -386,7 +388,9 @@ function renderTeam() {
   });
   const st = state.stats || {};
   const status = $('sync-status');
-  if (st.lastSyncError) { status.textContent = 'sync error: ' + st.lastSyncError; status.className = 'pill bad'; }
+  // No team source set: nothing to sync, so no status at all (just the empty state).
+  if (!(state.settings && state.settings.teamSource)) { status.textContent = ''; status.className = 'pill'; }
+  else if (st.lastSyncError) { status.textContent = 'sync error: ' + st.lastSyncError; status.className = 'pill bad'; }
   else if (st.lastSyncAt) { status.textContent = 'synced ' + new Date(st.lastSyncAt).toLocaleString(); status.className = 'pill ok'; }
   else { status.textContent = 'not synced yet'; status.className = 'pill'; }
 }
