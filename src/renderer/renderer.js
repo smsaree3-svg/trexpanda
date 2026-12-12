@@ -243,8 +243,19 @@ function fmtDuration(min) {
   const d = Math.floor(h / 24); return d + 'd ' + (h - d * 24) + 'h';
 }
 
+const RANGE_LABEL = { '7d': 'in the last 7 days', '30d': 'in the last 30 days', month: 'this month', '12m': 'in the last 12 months', all: '' };
+function savingsRange() {
+  let r = 'all';
+  try { r = localStorage.getItem('svRange') || 'all'; } catch (_) {}
+  return Object.prototype.hasOwnProperty.call(RANGE_LABEL, r) ? r : 'all';
+}
+
 function renderSavings() {
-  const t = (state.usage && state.usage.totals) || {};
+  const all = (state.usage && state.usage.totals) || {};
+  const range = savingsRange();
+  const sel = $('sv-range');
+  if (sel && sel.value !== range) sel.value = range;
+  const t = window.UsageRange ? window.UsageRange.usageInRange(all, range, Date.now()) : all;
   const wpm = Math.max(5, Number((state.settings || {}).typingWpm) || 35);
   const words = (t.savedChars || 0) / 5; // standard: 5 characters = 1 word
   $('sv-time').textContent = fmtDuration(words / wpm);
@@ -252,10 +263,20 @@ function renderSavings() {
   $('sv-words').textContent = Math.round(words).toLocaleString();
   const inp = $('sv-wpm');
   if (document.activeElement !== inp) inp.value = wpm;
-  const since = t.since ? ' since ' + fmtShortDate(t.since) : '';
-  const dev = t.devices > 1 ? ' across ' + t.devices + ' devices' : '';
+  const since = range === 'all' && all.since ? ' since ' + fmtShortDate(all.since) : (RANGE_LABEL[range] ? ' ' + RANGE_LABEL[range] : '');
+  const dev = all.devices > 1 ? ' across ' + all.devices + ' devices' : '';
   $('sv-time').parentElement.title = 'Characters saved ÷ 5 = words, ÷ your WPM = minutes' + since + dev + '.';
   $('sv-exp').nextElementSibling.textContent = 'Expansions' + dev;
+  // Dates are only recorded from this version on; say so while that is recent.
+  const note = $('sv-note');
+  if (note) {
+    if (window.UsageRange && window.UsageRange.rangeIncomplete(all, range, Date.now())) {
+      note.textContent = all.df
+        ? 'Counting by date started on ' + fmtShortDate(all.df + 'T12:00:00') + '. Earlier use only shows in Lifetime.'
+        : 'Counting by date starts with this version. Earlier use only shows in Lifetime.';
+      note.style.display = 'block';
+    } else note.style.display = 'none';
+  }
 }
 
 function sortedSnippets(list) {
@@ -1062,6 +1083,11 @@ if ($('snip-search')) $('snip-search').addEventListener('input', renderSnippets)
   sel.addEventListener('change', () => { try { localStorage.setItem(SORT_KEY, sel.value); } catch (_) {} renderSnippets(); });
   $('bulk-delete').addEventListener('click', bulkDelete);
   $('bulk-clear').addEventListener('click', () => { selected.clear(); renderSnippets(); });
+  const svRange = $('sv-range');
+  if (svRange) svRange.addEventListener('change', () => {
+    try { localStorage.setItem('svRange', svRange.value); } catch (_) {}
+    renderSavings();
+  });
   const wpm = $('sv-wpm');
   wpm.addEventListener('change', async () => {
     const v = Math.min(200, Math.max(5, Math.round(Number(wpm.value) || 35)));

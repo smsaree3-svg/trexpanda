@@ -1,12 +1,16 @@
 ; Trexpanda installer: close the running app reliably before files are replaced.
 ;
 ; electron-builder's default check closes "Trexpanda.exe" by image name for the
-; current user and gives up after two tries with "Trexpanda cannot be closed",
-; which people then had to fix in Task Manager. This replaces that check:
-;   1. ask the app to close (whole process tree), then
-;   2. force-close the tree, plus anything still running from the install
-;      folder, and wait until nothing is left, retrying for ~10 seconds,
-;   3. only then (very rare: e.g. the app runs as administrator) ask the user.
+; current user and gives up with "Trexpanda cannot be closed", which people then
+; had to fix in Task Manager. Seen on a real PC: the Trexpanda processes survive
+; a normal force-close (they were running with admin rights). This replaces the
+; check:
+;   1. ask the app to close (whole process tree), then force-close it,
+;   2. build/trex-close.ps1 closes every Trexpanda process and anything running
+;      from the install folder; if one survives it asks Windows for permission
+;      once (Yes/No prompt) and closes it with admin rights,
+;   3. retry for ~10 seconds before asking the user.
+; What happened is written to %TEMP%\trexpanda-install.log.
 ; Picked up automatically by electron-builder from build/installer.nsh.
 
 !macro customCheckAppRunning
@@ -14,6 +18,9 @@
     ; an auto-update: the app is already quitting by itself
     Sleep 500
   ${endIf}
+
+  InitPluginsDir
+  File "/oname=$PLUGINSDIR\trex-close.ps1" "${BUILD_RESOURCES_DIR}\trex-close.ps1"
 
   DetailPrint `Closing "${PRODUCT_NAME}"...`
   nsExec::Exec `"$SYSDIR\cmd.exe" /c taskkill /t /im "${APP_EXECUTABLE_FILENAME}"`
@@ -25,9 +32,12 @@
     IntOp $R1 $R1 + 1
     nsExec::Exec `"$SYSDIR\cmd.exe" /c taskkill /f /t /im "${APP_EXECUTABLE_FILENAME}"`
     Pop $0
-    ; Anything else still running from the install folder (by path, any name).
-    ; Exit code 1 = something is still running there, 0 = folder is free.
-    nsExec::Exec `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$d = '$INSTDIR\'; function trexLeft { @(Get-CimInstance Win32_Process | Where-Object { $$_.ExecutablePath -and $$_.ExecutablePath.StartsWith($$d, [StringComparison]::OrdinalIgnoreCase) }) }; trexLeft | ForEach-Object { Stop-Process -Id $$_.ProcessId -Force -ErrorAction SilentlyContinue }; Start-Sleep -Milliseconds 700; if ((trexLeft).Count -gt 0) { exit 1 } else { exit 0 }"`
+    ${if} $R1 == 2
+      ; second round: allow the one-time admin prompt if something survives
+      nsExec::Exec `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\trex-close.ps1" -InstDir "$INSTDIR" -Elevate`
+    ${else}
+      nsExec::Exec `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\trex-close.ps1" -InstDir "$INSTDIR"`
+    ${endIf}
     Pop $R2
     nsExec::Exec `"$SYSDIR\cmd.exe" /c tasklist /FI "USERNAME eq %USERNAME%" /FI "IMAGENAME eq ${APP_EXECUTABLE_FILENAME}" /FO csv | "$SYSDIR\find.exe" /I "${APP_EXECUTABLE_FILENAME}"`
     Pop $R0
