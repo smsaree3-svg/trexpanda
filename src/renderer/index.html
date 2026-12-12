@@ -422,6 +422,13 @@
 
   /* ---------------- dialogs + toast ---------------- */
   .modal.small { width: 440px; }
+  .code-input { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 20px !important; letter-spacing: .18em; max-width: 200px; }
+  .ts-box { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .ts-steps { margin: 0 0 14px; padding-left: 20px; color: var(--text-2); line-height: 1.8; }
+  .ts-row { display: flex; gap: 20px; align-items: flex-start; flex-wrap: wrap; }
+  .ts-row img { background: #fff; padding: 8px; border-radius: var(--r-md); border: 1px solid var(--line); }
+  .ts-side { flex: 1; min-width: 220px; }
+  .ts-secret { display: inline-block; padding: 6px 10px; border-radius: var(--r-sm); background: var(--panel-3); font-size: 13px; letter-spacing: .08em; word-break: break-all; user-select: all; }
   button.primary.danger-solid { background: var(--danger); border-color: var(--danger); color: #fff; }
   button.primary.danger-solid:hover { filter: brightness(.92); background: var(--danger); }
   .confirm-body { color: var(--text-2); white-space: pre-line; margin: 0; }
@@ -739,6 +746,19 @@
           </div>
         </div>
 
+        <!-- TWO-STEP: signed in with a password/Google, waiting for the authenticator code -->
+        <div id="twostep-panel" class="card authwrap" style="display:none">
+          <h3>Enter your code</h3>
+          <p class="sub">Two-step sign-in is on for <b id="ts-email"></b>. Open Google Authenticator (or your authenticator app) and enter the 6-digit code for Trexpanda.</p>
+          <div id="ts-error" class="banner" style="display:none"></div>
+          <input type="text" id="ts-code" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123 456" aria-label="6-digit code" />
+          <div class="modal-actions" style="justify-content:flex-start;margin-top:16px">
+            <button class="primary" id="btn-ts-verify">Verify</button>
+            <button class="ghost" id="btn-ts-cancel" type="button">Use a different account</button>
+          </div>
+          <p class="hint">Lost your phone? Contact support from Help &amp; support and we'll reset two-step sign-in after checking it's you.</p>
+        </div>
+
         <!-- SIGNED IN -->
         <div id="account-panel" style="display:none">
           <div class="card">
@@ -754,6 +774,47 @@
             <div style="margin-top:12px;text-align:right">
               <button class="ghost danger small" id="btn-delete-account" type="button">Delete account</button>
             </div>
+          </div>
+
+          <div class="card" id="twostep-card">
+            <div class="list-row" style="margin:0;border:none;background:transparent;padding:0">
+              <div class="who">
+                <strong>Two-step sign-in <span class="chip" id="ts-state">Off</span></strong>
+                <span class="uname" id="ts-desc">Ask for a code from Google Authenticator when you sign in on a new computer.</span>
+              </div>
+              <div class="grow"></div>
+              <button class="primary" id="btn-ts-on">Turn on</button>
+              <button id="btn-ts-off" style="display:none">Turn off</button>
+            </div>
+            <div id="ts-setup" class="ts-box" style="display:none">
+              <ol class="ts-steps">
+                <li>Install <b>Google Authenticator</b> (or any authenticator app) on your phone.</li>
+                <li>In the app, tap <b>+</b> and scan this code.</li>
+                <li>Enter the 6-digit code the app shows.</li>
+              </ol>
+              <div class="ts-row">
+                <img id="ts-qr" alt="QR code for your authenticator app" width="168" height="168" />
+                <div class="ts-side">
+                  <p class="hint" style="margin-top:0">Can't scan? Type this key into the app instead:</p>
+                  <code id="ts-secret" class="ts-secret"></code>
+                  <label for="ts-setup-code">6-digit code</label>
+                  <input type="text" id="ts-setup-code" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123 456" />
+                  <div class="modal-actions" style="justify-content:flex-start;margin-top:12px">
+                    <button class="primary" id="btn-ts-confirm">Turn on two-step</button>
+                    <button class="ghost" id="btn-ts-setup-cancel" type="button">Cancel</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div id="ts-off-box" class="ts-box" style="display:none">
+              <label for="ts-off-code" style="margin-top:0">Enter a code from your authenticator app to turn two-step off</label>
+              <div class="inline-form">
+                <input type="text" id="ts-off-code" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123 456" />
+                <button class="primary danger-solid" id="btn-ts-off-confirm">Turn off</button>
+                <button class="ghost" id="btn-ts-off-cancel" type="button">Cancel</button>
+              </div>
+            </div>
+            <span id="ts-status" class="pill" style="display:none;margin-top:12px"></span>
           </div>
 
           <div class="card" id="billing-card">

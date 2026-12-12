@@ -1167,7 +1167,7 @@ function renderCloud() {
     $('acct-avatar').textContent = initial(s.user.displayName || s.user.username);
     chip.classList.remove('out');
   } else {
-    pill.textContent = 'Not signed in';
+    pill.textContent = s.needsTwoStep ? 'Enter your code' : 'Not signed in';
     $('acct-avatar').textContent = '?';
     chip.classList.add('out');
   }
@@ -1175,6 +1175,8 @@ function renderCloud() {
   const un = $('cloud-unavailable');
   const auth = $('auth-panel');
   const acct = $('account-panel');
+  const ts = $('twostep-panel');
+  ts.style.display = 'none';
   if (!s.configured) {
     un.style.display = 'block';
     un.textContent = "⚠️ Sign-in and sharing are unavailable in this copy of Trexpanda. Please download the latest version from trexpanda.com.";
@@ -1183,11 +1185,97 @@ function renderCloud() {
   }
   un.style.display = 'none';
   if (s.signedIn) { auth.style.display = 'none'; acct.style.display = 'block'; renderAccount(); }
+  else if (s.needsTwoStep) {
+    auth.style.display = 'none'; acct.style.display = 'none'; ts.style.display = 'block';
+    $('ts-email').textContent = (s.user && s.user.email) || 'your account';
+  }
   else { auth.style.display = 'block'; acct.style.display = 'none'; }
 }
 
+// ---- two-step sign-in (authenticator app) ---------------------------------
+let tsFactorId = null; // setup in progress
+
+function renderTwoStep() {
+  const on = !!(cloud.status && cloud.status.twoStep);
+  const state = $('ts-state');
+  state.textContent = on ? 'On' : 'Off';
+  state.className = 'chip' + (on ? ' on' : '');
+  $('ts-desc').textContent = on
+    ? 'Signing in on a new computer asks for a code from your authenticator app.'
+    : 'Ask for a code from Google Authenticator when you sign in on a new computer.';
+  const settingUp = !!tsFactorId;
+  $('btn-ts-on').style.display = !on && !settingUp ? '' : 'none';
+  $('btn-ts-off').style.display = on && $('ts-off-box').style.display === 'none' ? '' : 'none';
+  $('ts-setup').style.display = settingUp ? 'block' : 'none';
+}
+function tsStatus(m, k) { pill('ts-status', m, k); }
+
+async function twoStepStart() {
+  tsStatus('');
+  const b = $('btn-ts-on'); b.disabled = true;
+  const r = await cc('twoStepStart');
+  b.disabled = false;
+  if (!r.ok) { tsStatus(r.error, 'bad'); return; }
+  tsFactorId = r.data.factorId;
+  $('ts-qr').src = r.data.qr;
+  $('ts-secret').textContent = String(r.data.secret || '').replace(/(.{4})/g, '$1 ').trim();
+  $('ts-setup-code').value = '';
+  renderTwoStep();
+  $('ts-setup-code').focus();
+}
+async function twoStepConfirm() {
+  const b = $('btn-ts-confirm'); b.disabled = true;
+  const r = await cc('twoStepConfirm', tsFactorId, $('ts-setup-code').value);
+  b.disabled = false;
+  if (!r.ok) { tsStatus(r.error, 'bad'); return; }
+  tsFactorId = null;
+  $('ts-qr').removeAttribute('src'); $('ts-secret').textContent = '';
+  tsStatus('');
+  await refreshCloud();
+  toast('Two-step sign-in is on', 'ok');
+}
+async function twoStepSetupCancel() {
+  const id = tsFactorId; tsFactorId = null;
+  $('ts-qr').removeAttribute('src'); $('ts-secret').textContent = '';
+  tsStatus('');
+  renderTwoStep();
+  if (id) await cc('twoStepCancel', id);
+}
+async function twoStepDisable() {
+  const b = $('btn-ts-off-confirm'); b.disabled = true;
+  const r = await cc('twoStepDisable', $('ts-off-code').value);
+  b.disabled = false;
+  if (!r.ok) { tsStatus(r.error, 'bad'); return; }
+  $('ts-off-box').style.display = 'none'; $('ts-off-code').value = '';
+  tsStatus('');
+  await refreshCloud();
+  toast('Two-step sign-in is off', 'ok');
+}
+async function twoStepVerify() {
+  const err = $('ts-error'); err.style.display = 'none';
+  const b = $('btn-ts-verify'); b.disabled = true; b.textContent = 'Checking…';
+  const r = await cc('twoStepVerify', $('ts-code').value);
+  b.disabled = false; b.textContent = 'Verify';
+  if (!r.ok) { err.textContent = r.error; err.style.display = 'block'; $('ts-code').select(); return; }
+  $('ts-code').value = '';
+  await refreshCloud();
+  window.api.syncNow();
+}
+$('btn-ts-on').addEventListener('click', twoStepStart);
+$('btn-ts-confirm').addEventListener('click', twoStepConfirm);
+$('btn-ts-setup-cancel').addEventListener('click', twoStepSetupCancel);
+$('btn-ts-off').addEventListener('click', () => { $('ts-off-box').style.display = 'block'; renderTwoStep(); $('ts-off-code').focus(); });
+$('btn-ts-off-cancel').addEventListener('click', () => { $('ts-off-box').style.display = 'none'; $('ts-off-code').value = ''; tsStatus(''); renderTwoStep(); });
+$('btn-ts-off-confirm').addEventListener('click', twoStepDisable);
+$('btn-ts-verify').addEventListener('click', twoStepVerify);
+$('btn-ts-cancel').addEventListener('click', async () => { await cc('signOut'); await refreshCloud(); });
+// Enter submits each code box.
+[['ts-code', twoStepVerify], ['ts-setup-code', twoStepConfirm], ['ts-off-code', twoStepDisable]].forEach(([id, fn]) =>
+  $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); fn(); } }));
+
 function renderAccount() {
   const u = cloud.status.user || {};
+  renderTwoStep();
   $('me-name').textContent = u.displayName || u.username || 'You';
   $('me-username').textContent = '@' + (u.username || '');
   $('me-avatar').textContent = initial(u.displayName || u.username);
@@ -1275,6 +1363,7 @@ async function doSignIn() {
   if (!res.ok) { authError(res.error); return; }
   $('si-password').value = '';
   await refreshCloud();
+  if (res.data && res.data.needsTwoStep) { $('ts-code').focus(); return; }
   window.api.syncNow();
 }
 
@@ -1326,6 +1415,7 @@ async function doGoogle() {
   btn.innerHTML = original;
   if (!res.ok) { authError(res.error || 'Google sign-in failed.'); return; }
   await refreshCloud();
+  if (res.data && res.data.needsTwoStep) { $('ts-code').focus(); return; }
   window.api.syncNow();
 }
 

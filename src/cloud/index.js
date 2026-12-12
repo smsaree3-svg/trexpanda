@@ -79,6 +79,13 @@ class CloudService {
     }
     if (!session) return base;
     const user = session.user;
+    // Two-step sign-in: a password/Google sign-in only reaches assurance level
+    // aal1. If the account has an authenticator app, it isn't signed in until
+    // the 6-digit code is entered (aal2). Until then report "not signed in".
+    const level = await this._assurance();
+    if (level.needsCode) {
+      return { ...base, needsTwoStep: true, user: { id: user.id, email: user.email } };
+    }
     let profile = null;
     try {
       const { data: prof } = await this.client
@@ -91,6 +98,7 @@ class CloudService {
     return {
       ...base,
       signedIn: true,
+      twoStep: level.enabled,
       user: {
         id: user.id,
         email: user.email,
@@ -98,6 +106,106 @@ class CloudService {
         displayName: profile ? profile.display_name : (user.user_metadata || {}).display_name || null,
       },
     };
+  }
+
+  // -- two-step sign-in (authenticator app, TOTP) ----------------------------
+  // Uses the project's standard auth factors, the same ones the admin console
+  // uses; an admin "reset two-step" removes them and the user can set up again.
+
+  /** { enabled, needsCode } for the current session. Never throws. */
+  async _assurance() {
+    try {
+      const mfa = this.client && this.client.auth && this.client.auth.mfa;
+      if (!mfa || typeof mfa.getAuthenticatorAssuranceLevel !== 'function') return { enabled: false, needsCode: false };
+      const { data, error } = await mfa.getAuthenticatorAssuranceLevel();
+      if (error || !data) return { enabled: false, needsCode: false };
+      return { enabled: data.nextLevel === 'aal2', needsCode: data.currentLevel === 'aal1' && data.nextLevel === 'aal2' };
+    } catch (_) {
+      return { enabled: false, needsCode: false };
+    }
+  }
+
+  async _verifiedTotp() {
+    const client = this._requireClient();
+    const { data, error } = await client.auth.mfa.listFactors();
+    if (error) throw error;
+    return ((data && data.totp) || []).find((f) => f.status === 'verified') || null;
+  }
+
+  static _cleanCode(code) {
+    const c = String(code || '').replace(/\s+/g, '');
+    if (!/^\d{6}$/.test(c)) throw new Error('Enter the 6-digit code from your authenticator app.');
+    return c;
+  }
+
+  static _friendlyCodeError(error) {
+    const msg = String((error && error.message) || error || '');
+    if (/invalid|expired|code/i.test(msg)) return new Error('That code didn\'t work. Check the time on your phone is set automatically and try the newest code.');
+    return error instanceof Error ? error : new Error(msg || 'Could not check the code.');
+  }
+
+  /**
+   * Start setting up two-step sign-in. Returns a QR code (SVG data URL) to scan
+   * with Google Authenticator (or any authenticator app), and the secret for
+   * typing in by hand. Nothing is switched on until twoStepConfirm() succeeds.
+   */
+  async twoStepStart() {
+    const client = this._requireClient();
+    const { data: list, error: listErr } = await client.auth.mfa.listFactors();
+    if (listErr) throw listErr;
+    if (((list && list.totp) || []).some((f) => f.status === 'verified')) throw new Error('Two-step sign-in is already on.');
+    // A setup that was started but never finished leaves an unverified factor
+    // behind; remove it so the new one can be created.
+    for (const f of ((list && list.all) || []).filter((x) => x.factor_type === 'totp' && x.status !== 'verified')) {
+      await client.auth.mfa.unenroll({ factorId: f.id }).catch(() => {});
+    }
+    const { data, error } = await client.auth.mfa.enroll({
+      factorType: 'totp', issuer: 'Trexpanda', friendlyName: 'Trexpanda ' + new Date().toISOString().slice(0, 16),
+    });
+    if (error) throw error;
+    return { factorId: data.id, qr: data.totp.qr_code, secret: data.totp.secret };
+  }
+
+  /** Finish setup with the first 6-digit code from the app. Turns two-step on. */
+  async twoStepConfirm(factorId, code) {
+    const client = this._requireClient();
+    const c = CloudService._cleanCode(code);
+    const { error } = await client.auth.mfa.challengeAndVerify({ factorId, code: c });
+    if (error) throw CloudService._friendlyCodeError(error);
+    return { ok: true };
+  }
+
+  /** Abandon a setup that wasn't confirmed (the user pressed Cancel). */
+  async twoStepCancel(factorId) {
+    const client = this._requireClient();
+    if (factorId) await client.auth.mfa.unenroll({ factorId }).catch(() => {});
+    return { ok: true };
+  }
+
+  /** Enter the 6-digit code after signing in, when two-step is on. */
+  async twoStepVerify(code) {
+    const client = this._requireClient();
+    const c = CloudService._cleanCode(code);
+    const f = await this._verifiedTotp();
+    if (!f) return { ok: true }; // two-step was turned off (e.g. reset by support): nothing to check
+    const { error } = await client.auth.mfa.challengeAndVerify({ factorId: f.id, code: c });
+    if (error) throw CloudService._friendlyCodeError(error);
+    return { ok: true };
+  }
+
+  /** Turn two-step off. Asks for a current code so a borrowed laptop can't do it. */
+  async twoStepDisable(code) {
+    const client = this._requireClient();
+    const c = CloudService._cleanCode(code);
+    const f = await this._verifiedTotp();
+    if (!f) return { ok: true };
+    const v = await client.auth.mfa.challengeAndVerify({ factorId: f.id, code: c });
+    if (v.error) throw CloudService._friendlyCodeError(v.error);
+    const { error } = await client.auth.mfa.unenroll({ factorId: f.id });
+    if (error) throw error;
+    // Drop back to a normal (aal1) session so status() stays consistent.
+    await client.auth.refreshSession().catch(() => {});
+    return { ok: true };
   }
 
   // -- billing / subscription ------------------------------------------------
@@ -363,6 +471,8 @@ class CloudService {
     const client = this._requireClient();
     const { data, error } = await client.auth.signInWithPassword({ email, password });
     if (error) throw error;
+    // With two-step on, the profile can't be written until the code is entered.
+    if ((await this._assurance()).needsCode) return { ok: true, needsTwoStep: true };
     const meta = (data.user && data.user.user_metadata) || {};
     await this._ensureProfile(meta.username, meta.display_name);
     return { ok: true };
@@ -385,6 +495,7 @@ class CloudService {
     const { loopbackOAuth } = require('./oauth');
     await loopbackOAuth({ client, provider: 'google', openExternal });
 
+    if ((await this._assurance()).needsCode) return { ok: true, needsTwoStep: true };
     const { data: { user } } = await client.auth.getUser();
     const meta = (user && user.user_metadata) || {};
     await this._ensureProfile(deriveUsername(meta, user || {}), meta.full_name || meta.name);
