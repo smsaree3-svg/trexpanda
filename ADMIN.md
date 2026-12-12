@@ -26,11 +26,15 @@ Pending/Solved/Closed back to Open. SLA: New 12 h, On-hold 48 h. Fix approvals (
 desktop app's Support desk.
 
 ## Turning it on (in this order; nothing reaches customers until step 6)
-1. **Database**: in the SQL editor run `migrations/20261129_support_center.sql` (if not yet), `migrations/20261028_usage_stats.sql`
-   (if not yet), then `migrations/20261212_admin_console.sql`. Then make one account the super admin:
-   `update public.admins set role = 'super' where user_id = '<uuid>';`
+1. **Database**: in the SQL editor run `billing.sql` again (it gained coupon fields and the two-step check),
+   `migrations/20261129_support_center.sql` (if not yet), `migrations/20261028_usage_stats.sql` (if not yet), then
+   `migrations/20261212_admin_console.sql`. Then make the super admins (each must have signed up and confirmed their email):
+   `insert into public.admins(user_id, role) select id, 'super' from auth.users where lower(email) in ('<email 1>', '<email 2>')
+   and email_confirmed_at is not null on conflict (user_id) do update set role = 'super';`
    From now on admin tools need two-step sign-in, **including the desktop app's Admin tab and Support desk**,
    which will say "Not authorized" for a session without it. Use the web console.
+   Forgot password on the console's sign-in page emails a 6-digit code: paste the new `reset-password` template
+   from `supabase/email-templates/` into the dashboard so the email carries the code.
 2. **Edge Function**: `supabase functions deploy admin-actions` (uses the existing `STRIPE_SECRET_KEY`).
 3. **Auth**: Authentication → Multi-factor → TOTP must be enabled (it is by default). Paste the templates from
    `supabase/email-templates/` into Authentication → Emails → Templates.

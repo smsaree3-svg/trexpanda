@@ -68,6 +68,12 @@ create table if not exists public.coupons (
   created_by      uuid references auth.users(id) on delete set null,
   created_at      timestamptz not null default now()
 );
+-- Added for the admin console (Dec 2026): "Pro until a date" codes, a first day, a private note.
+alter table public.coupons add column if not exists until_at  timestamptz;   -- required when kind='until'
+alter table public.coupons add column if not exists starts_at timestamptz;   -- code works from this day (NULL => now)
+alter table public.coupons add column if not exists note      text;
+alter table public.coupons drop constraint if exists coupons_kind_check;
+alter table public.coupons add constraint coupons_kind_check check (kind in ('lifetime','days','until'));
 alter table public.coupons enable row level security;
 -- No policies for authenticated => clients cannot read/enumerate codes.
 -- Admins reach coupons only through the SECURITY DEFINER functions below.
@@ -171,6 +177,8 @@ begin
   if not found
      or v_c.active is not true
      or (v_c.expires_at is not null and v_c.expires_at < now())
+     or (v_c.starts_at is not null and v_c.starts_at > now())
+     or (v_c.kind = 'until' and (v_c.until_at is null or v_c.until_at <= now()))
      or (v_c.max_redemptions is not null and v_c.times_redeemed >= v_c.max_redemptions) then
     return jsonb_build_object('ok', false, 'error', 'This code can''t be redeemed.');
   end if;
@@ -190,6 +198,8 @@ begin
     v_new_until := null;
   elsif v_has_grant and v_until is null then
     v_new_until := null;                      -- already lifetime; keep it
+  elsif v_c.kind = 'until' then
+    v_new_until := greatest(v_c.until_at, coalesce(v_until, v_c.until_at));  -- never shortens a longer grant
   else
     v_new_until := greatest(now(), coalesce(v_until, now())) + make_interval(days => coalesce(v_c.days, 0));
   end if;

@@ -11,7 +11,7 @@
   var URL_ = 'https://yiltfbpjubflwdajzrhe.supabase.co';
   var KEY = 'sb_publishable__QXUpFN58UPGk6eNgoVEIg_iAFfD-ju';
   var $ = function (id) { return document.getElementById(id); };
-  var session = null, me = null, factorId = null;
+  var session = null, me = null, factorId = null, pendingPassword = null;
   try { session = JSON.parse(sessionStorage.getItem('tx_admin') || 'null'); } catch (e) { session = null; }
 
   // ---------- small helpers ----------
@@ -109,8 +109,9 @@
   // ---------- sign in + two-step ----------
   function showAuth(which) {
     $('auth').hidden = false; $('app').hidden = true;
-    ['s-signin', 's-code', 's-setup'].forEach(function (id) { $(id).hidden = id !== which; });
-    $('signout').hidden = which === 's-signin'; $('who').textContent = which === 's-signin' ? '' : (session && session.email) || '';
+    ['s-signin', 's-reset', 's-code', 's-setup'].forEach(function (id) { $(id).hidden = id !== which; });
+    var out = which === 's-signin' || which === 's-reset';
+    $('signout').hidden = out; $('who').textContent = out ? '' : (session && session.email) || '';
   }
   function signOut() { save(null); me = null; showAuth('s-signin'); }
   $('signout').onclick = function () { if (session) authCall('logout', {}).catch(function () {}); signOut(); };
@@ -123,14 +124,33 @@
       $('in-pass').value = ''; say('m-signin', ''); await route();
     } catch (err) { say('m-signin', err.message, 'bad'); }
   };
+  // Forgot password: a 6-digit code is emailed; it is checked here and the new password is set on this page.
   $('b-forgot').onclick = async function () {
     var email = $('in-email').value.trim();
     if (!email) { say('m-signin', 'Type your email first.', 'bad'); return; }
     try {
-      await authCall('recover?redirect_to=' + encodeURIComponent('https://trexpanda.com/reset-password/'), { email: email });
-      say('m-signin', 'If that email has an account, a reset link is on its way.', 'good');
+      await authCall('recover', { email: email });
+      $('reset-email').textContent = email; say('m-reset', ''); say('m-signin', '');
+      showAuth('s-reset'); $('in-reset-code').focus();
     } catch (err) { say('m-signin', err.message, 'bad'); }
   };
+  $('b-reset-back').onclick = function () { pendingPassword = null; showAuth('s-signin'); };
+  $('f-reset').onsubmit = async function (e) {
+    e.preventDefault(); say('m-reset', 'Checking…');
+    var pass = $('in-reset-pass').value;
+    if (pass.length < 8) return say('m-reset', 'Use at least 8 characters.', 'bad');
+    try {
+      keep(await authCall('verify', { type: 'recovery', email: $('reset-email').textContent, token: $('in-reset-code').value.trim() }));
+    } catch (err) { return say('m-reset', /invalid|expired/i.test(err.message) ? 'That code didn\'t work or has expired. Ask for a new one.' : err.message, 'bad'); }
+    $('in-reset-code').value = ''; $('in-reset-pass').value = '';
+    try { await setPassword(pass); toast('Password changed'); await route(); }
+    catch (err) {
+      // Accounts with two-step sign-in must enter their code before the password can change.
+      if (/aal|assurance|two-step|mfa/i.test(err.message)) { pendingPassword = pass; say('m-reset', ''); await route(); }
+      else say('m-reset', err.message, 'bad');
+    }
+  };
+  async function setPassword(pass) { await authCall('user', { password: pass }, 'PUT'); }
 
   async function verify(code, msgId) {
     var ch = await authCall('factors/' + factorId + '/challenge', {});
@@ -139,7 +159,11 @@
   }
   $('f-code').onsubmit = async function (e) {
     e.preventDefault(); say('m-code', 'Checking…');
-    try { await verify($('in-code').value.trim(), 'm-code'); $('in-code').value = ''; await route(); }
+    try {
+      await verify($('in-code').value.trim(), 'm-code'); $('in-code').value = '';
+      if (pendingPassword) { var pw = pendingPassword; pendingPassword = null; await setPassword(pw); toast('Password changed'); }
+      await route();
+    }
     catch (err) { say('m-code', /invalid|expired/i.test(err.message) ? 'That code didn\'t work. Try the newest code.' : err.message, 'bad'); }
   };
   $('b-setup').onclick = async function () {
@@ -181,12 +205,13 @@
     ['overview', 'Overview'], ['support', 'Support'], ['coupons', 'Coupons'], ['accounts', 'Accounts'], ['payments', 'Payments'],
     ['errors', 'Error reports'], ['emails', 'Emails'], ['activity', 'Activity'], ['send', 'Send an email', true], ['admins', 'Admins', true],
   ];
+  var SEP_BEFORE = { errors: 1, send: 1 };
   var loaded = {};
   function startApp() {
     $('auth').hidden = true; $('app').hidden = false; $('signout').hidden = false;
     $('who').textContent = (me.email || '') + (me.role === 'super' ? ' · super admin' : '');
     $('jump').innerHTML = SECTIONS.filter(function (s) { return !s[2] || me.role === 'super'; }).map(function (s) {
-      return '<a href="#' + s[0] + '" data-v="' + s[0] + '">' + esc(s[1]) + (s[0] === 'support' ? ' <span class="badge" id="sup-badge" hidden></span>' : '') + '</a>';
+      return (SEP_BEFORE[s[0]] ? '<div class="sep"></div>' : '') + '<a href="#' + s[0] + '" data-v="' + s[0] + '"><span>' + esc(s[1]) + '</span>' + (s[0] === 'support' ? '<span class="badge" id="sup-badge" hidden></span>' : '') + '</a>';
     }).join('');
     window.onhashchange = show; show();
     refreshBadge(); setInterval(refreshBadge, 60000);
@@ -256,13 +281,18 @@
     'Need more details': 'Thanks for writing to us. Could you tell us a bit more: which device and app you were using, what you typed, and what happened instead? A screenshot helps a lot (please hide anything private).',
   };
   var desk = { view: 'unsolved', search: '', sel: {} };
+  var ticketKeys = null;
+  document.addEventListener('keydown', function (e) { if (ticketKeys && location.hash.indexOf('#support/') === 0) ticketKeys(e); });
+  document.addEventListener('click', function (e) { var m = $('tk-menu'); if (m && !m.hidden && !e.target.closest('.submit')) m.hidden = true; });
   RENDER.support = async function (args) {
     var el = $('v-support');
     if (args && args[0]) return openTicket(args[0]);
-    el.innerHTML = sectionHead('Support', 'Tickets from the apps, the web support page and email. Replies are emailed to the customer.',
-        '<div class="row"><input id="dk-search" placeholder="Search tickets, people, TX-…" value="' + esc(desk.search) + '"><button class="btn" id="dk-refresh">Refresh</button></div>') +
-      '<div class="desk"><nav class="panel views" id="dk-views"></nav><div><div id="dk-bulk"></div><div class="tablewrap" id="dk-list"><p class="muted" style="padding:12px">Loading…</p></div></div></div>';
-    $('dk-refresh').onclick = function () { RENDER.support(); };
+    el.innerHTML = '<div class="deskcard"><nav class="views"><div class="vh"><b>Views</b><button class="btn small" id="dk-refresh" title="Refresh" aria-label="Refresh">↻</button></div><div id="dk-views"></div>' +
+        '<p class="legend-text">New: just arrived. Open: the customer replied. Pending: waiting for the customer; solves itself after 48 h with no reply. ' +
+        'On-hold: waiting on our side; never changes by itself. Solved: closes after 24 h. Closed: final; a new message makes a new ticket.</p></nav>' +
+      '<div class="list"><div class="lhead"><h2 id="dk-title"></h2><span class="small muted" id="dk-count"></span><input id="dk-search" placeholder="Search tickets, people, tags" value="' + esc(desk.search) + '"></div>' +
+      '<div id="dk-bulk"></div><div class="tablewrap" id="dk-list"><p class="muted" style="padding:12px">Loading…</p></div></div></div>';
+    $('dk-refresh').onclick = function () { loadViews(); loadList(); refreshBadge(); };
     $('dk-search').onkeydown = function (e) { if (e.key === 'Enter') { desk.search = this.value; loadList(); } };
     on($('dk-views'), 'a', 'click', function (e, a) { e.preventDefault(); desk.view = a.dataset.v; desk.sel = {}; loadViews(); loadList(); });
     loadViews(); loadList();
@@ -280,19 +310,30 @@
     var box = $('dk-list');
     try {
       var rows = await rpc('desk_list', { p_view: desk.view, p_search: desk.search || null, p_limit: 300 });
+      var vname = (VIEWS.find(function (v) { return v && v[0] === desk.view; }) || [0, 'Tickets'])[1];
+      $('dk-title').textContent = desk.search ? 'Search results' : vname; $('dk-count').textContent = rows.length + (rows.length === 1 ? ' ticket' : ' tickets');
       renderBulk();
-      if (!rows.length) { box.innerHTML = '<p class="muted" style="padding:12px">No tickets here.</p>'; return; }
+      if (!rows.length) { box.innerHTML = '<p class="muted" style="padding:12px;text-align:center">No tickets in this view.</p>'; return; }
       box.innerHTML = '<table><thead><tr><th><input type="checkbox" id="dk-all" aria-label="Select all"></th><th></th><th>ID</th><th>Subject</th><th>Channel</th><th>Requester</th><th>Requested</th><th>Updated</th><th>Assignee</th><th>Priority</th><th>SLA</th></tr></thead><tbody>' +
         rows.map(function (t) {
           return '<tr class="click" data-ref="' + esc(t.ref) + '"><td><input type="checkbox" class="dk-sel" data-ref="' + esc(t.ref) + '"' + (desk.sel[t.ref] ? ' checked' : '') + ' aria-label="Select"></td>' +
-            '<td>' + st(t.desk_status) + '</td><td class="nowrap">' + esc(t.ref) + '</td><td>' + esc(t.title) + (t.tags && t.tags.length ? ' <span class="dim small">' + t.tags.map(esc).join(', ') + '</span>' : '') + '</td>' +
+            '<td>' + st(t.desk_status) + '</td><td class="nowrap">' + esc(t.ref) + '</td><td class="subj">' + esc(t.title) + (t.tags && t.tags.length ? ' <span class="dim small">' + t.tags.map(esc).join(', ') + '</span>' : '') + '</td>' +
             '<td>' + esc(t.channel) + '</td><td>' + esc(t.requester || '') + '</td><td class="nowrap">' + esc(ago(t.created_at)) + '</td><td class="nowrap">' + esc(ago(t.updated_at)) + '</td>' +
             '<td>' + esc(t.assignee || '-') + '</td><td>' + pill(t.priority, t.priority === 'urgent' ? 'bad' : t.priority === 'high' ? 'warn' : '') + '</td>' +
             '<td class="nowrap">' + (t.overdue ? pill('Overdue', 'bad') : t.sla_due ? '<span class="small muted">due ' + esc(fmt(t.sla_due)) + '</span>' : '') + '</td></tr>';
         }).join('') + '</tbody></table>';
       $('dk-all').onclick = function () { var c = this.checked; rows.forEach(function (t) { if (c) desk.sel[t.ref] = 1; else delete desk.sel[t.ref]; }); loadList(); };
       on(box, '.dk-sel', 'click', function (e, cb) { e.stopPropagation(); if (cb.checked) desk.sel[cb.dataset.ref] = 1; else delete desk.sel[cb.dataset.ref]; renderBulk(); });
-      on(box, 'tr.click', 'click', function (e, tr) { if (e.target.closest('input')) return; location.hash = '#support/' + encodeURIComponent(tr.dataset.ref); });
+      on(box, 'tr.click', 'click', function (e, tr) { if (e.target.closest('input')) return; hideTip(); location.hash = '#support/' + encodeURIComponent(tr.dataset.ref); });
+      // Hover preview, like the FilesBolt desk.
+      box.onmouseover = function (e) {
+        var tr = e.target.closest('tr.click'); if (!tr) return;
+        var t = rows.find(function (x) { return x.ref === tr.dataset.ref; }); if (!t) return;
+        showTip(e, '<b>' + esc(t.title) + '</b>' + st(t.desk_status) + ' ' + esc(ST_NAME[t.desk_status] || '') + ' · ' + esc(t.ticket_type || '') + ' · ' + esc(t.priority) +
+          '<br><span class="muted">' + esc(t.requester || 'unknown') + ' · ' + esc(t.channel) + '</span>' + (t.tags && t.tags.length ? '<br><span class="dim">' + t.tags.map(esc).join(', ') + '</span>' : ''));
+      };
+      box.onmousemove = function (e) { moveTip(e); };
+      box.onmouseleave = hideTip;
     } catch (e) { box.innerHTML = '<p class="msg bad" style="padding:12px">' + esc(e.message) + '</p>'; }
   }
   function renderBulk() {
@@ -313,6 +354,16 @@
     };
   }
 
+  function showTip(e, html) { var t = $('tip'); if (!t) { t = document.createElement('div'); t.id = 'tip'; // creates id="tip"
+      t.className = 'tip'; document.body.appendChild(t); } t.innerHTML = html; t.hidden = false; moveTip(e); }
+  function moveTip(e) { var t = $('tip'); if (!t || t.hidden) return; t.style.left = Math.min(e.clientX + 14, innerWidth - 380) + 'px'; t.style.top = (e.clientY + 16) + 'px'; }
+  function hideTip() { var t = $('tip'); if (t) t.hidden = true; }
+  function initials(s) { s = String(s || '?').replace(/@.*/, '').replace(/[^A-Za-z0-9 ._-]/g, ''); var p = s.split(/[ ._-]+/).filter(Boolean); return ((p[0] || '?')[0] + (p[1] ? p[1][0] : '')).toUpperCase(); }
+  function av(name, role) { return '<span class="av ' + esc(role || '') + '" aria-hidden="true">' + esc(initials(name)) + '</span>'; }
+  var SUBMIT_KEYS = { new: 'N', open: 'O', pending: 'P', on_hold: 'D', solved: 'S' };
+  var ST_COLOR = { new: '#F79A3E', open: '#E34F32', pending: '#3091EC', on_hold: '#2F3941', solved: '#87929D', closed: '#C2C8CC' };
+  function sbadge(s) { return '<span class="sbadge" style="background:' + (ST_COLOR[s] || '#87929D') + '">' + esc(ST_NAME[s] || s) + '</span>'; }
+
   async function openTicket(ref) {
     var el = $('v-support');
     el.innerHTML = '<p class="muted">Loading ' + esc(ref) + '…</p>';
@@ -320,41 +371,50 @@
   }
   function renderTicket(t) {
     var el = $('v-support'), mode = 'public';
-    var conv = '<div class="m"><div class="meta">' + esc(t.requester_email || 'Customer') + ' · ' + esc(fmt(t.created_at)) + ' · ' + esc(t.channel) + '</div><div class="text">' + esc(t.description || '(no message)') + '</div>' +
-      (t.steps ? '<div class="meta" style="margin-top:8px">Steps</div><div class="text">' + esc(t.steps) + '</div>' : '') + '</div>' +
+    var cust = t.customer, reqName = t.requester_name || t.requester_email || 'Customer';
+    function msg(who, role, when, body, extra) {
+      return '<div class="m ' + esc(role) + (extra || '') + '">' + av(who, role) + '<div class="mb"><div class="meta"><b>' + esc(who) + '</b> ' + esc(fmt(when)) + '</div><div class="text">' + body + '</div></div></div>';
+    }
+    var conv = msg(reqName, 'user', t.created_at, esc(t.description || '(no message)') + (t.steps ? '<div class="meta" style="margin-top:8px">Steps</div>' + esc(t.steps) : '')) +
       (t.comments || []).map(function (c) {
-        var who = c.role === 'user' ? (t.requester_email || 'Customer') : c.role === 'support' ? 'Support' : 'System';
-        return '<div class="m ' + esc(c.role) + (c.internal ? ' internal' : '') + '"><div class="meta">' + esc(who) + (c.internal ? ' · internal note' : '') + ' · ' + esc(fmt(c.created_at)) + '</div><div class="text">' + esc(c.body) + '</div></div>';
+        var who = c.role === 'user' ? reqName : c.role === 'support' ? (c.author_email || 'Support') : 'System';
+        return msg(who + (c.internal ? ' · internal note' : ''), c.role, c.created_at, esc(c.body), c.internal ? ' internal' : '');
       }).join('') +
-      ((t.attachments || []).length ? '<div class="m"><div class="meta">Attachments</div>' + t.attachments.map(function (a) { return esc(a.name) + ' <span class="dim small">(' + esc(a.mime) + ')</span>'; }).join('<br>') + '<p class="small muted">Open files from the desktop Support desk.</p></div>' : '');
-    var adm = (t.admins || []).map(function (a) { return '<option value="' + esc(a.id) + '"' + (a.id === t.assignee_id ? ' selected' : '') + '>' + esc(a.email) + '</option>'; }).join('');
-    var cust = t.customer;
-    el.innerHTML = '<div class="head"><div class="grow"><a href="#support" class="small">← All tickets</a><h1>' + st(t.desk_status) + ' ' + esc(t.title) + '</h1>' +
-        '<p class="help">' + esc(t.ref) + ' · ' + esc(t.kind) + ' · opened ' + esc(fmt(t.created_at)) + (t.platform ? ' · ' + esc(t.platform) + ' ' + esc(t.app_version || '') : '') + '</p></div></div>' +
-      '<div class="ticket">' +
-        '<div class="panel">' +
-          '<label>Requester</label><div>' + esc(t.requester_name || '') + ' ' + esc(t.requester_email || 'unknown') + '</div>' +
+      ((t.attachments || []).length ? '<div class="m system"><div class="mb"><div class="meta">Attachments</div>' + t.attachments.map(function (a) { return esc(a.name) + ' <span class="dim small">(' + esc(a.mime) + ')</span>'; }).join('<br>') + '<p class="small muted">Open files from the desktop Support desk.</p></div></div>' : '');
+    var adm = (t.admins || []).map(function (a) { return '<option value="' + esc(a.id) + '"' + (a.id === t.assignee_id ? ' selected' : '') + '>' + esc(a.email) + (a.id === claims().sub ? ' (you)' : '') + '</option>'; }).join('');
+    var closed = t.desk_status === 'closed';
+    el.innerHTML = '<div class="actions" style="margin:0 0 10px"><a class="btn small" href="#support">← Back to views</a></div>' +
+      '<div class="tkcard">' +
+        '<div>' +
+          '<label style="margin-top:0">Requester</label><div><b>' + esc(t.requester_name || '') + '</b><br><span class="small muted">' + esc(t.requester_email || 'unknown') + '</span></div>' +
           '<label for="tk-asg">Assignee</label><select id="tk-asg"><option value="">Nobody</option>' + adm + '</select>' +
           '<button class="btn link small" id="tk-take">take it</button>' +
           '<label for="tk-tags">Tags</label><input id="tk-tags" value="' + esc((t.tags || []).join(', ')) + '" placeholder="billing, mac">' +
-          '<label for="tk-type">Type</label><select id="tk-type">' + ['question', 'problem', 'incident', 'task'].map(function (x) { return '<option' + (x === t.ticket_type ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select>' +
-          '<label for="tk-prio">Priority</label><select id="tk-prio">' + ['low', 'normal', 'high', 'urgent'].map(function (x) { return '<option' + (x === t.priority ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select>' +
+          '<div class="two"><div><label for="tk-type">Type</label><select id="tk-type">' + ['question', 'problem', 'incident', 'task'].map(function (x) { return '<option value="' + x + '"' + (x === t.ticket_type ? ' selected' : '') + '>' + x[0].toUpperCase() + x.slice(1) + '</option>'; }).join('') + '</select></div>' +
+          '<div><label for="tk-prio">Priority</label><select id="tk-prio">' + ['low', 'normal', 'high', 'urgent'].map(function (x) { return '<option value="' + x + '"' + (x === t.priority ? ' selected' : '') + '>' + x[0].toUpperCase() + x.slice(1) + '</option>'; }).join('') + '</select></div></div>' +
           '<label for="tk-status">Status</label><select id="tk-status">' + Object.keys(ST_NAME).map(function (k) { return '<option value="' + k + '"' + (k === t.desk_status ? ' selected' : '') + '>' + ST_NAME[k] + '</option>'; }).join('') + '</select>' +
-          '<div class="actions"><button class="btn primary small" id="tk-save">Save</button></div>' +
+          '<div class="actions"><button class="btn small" id="tk-save">Save</button></div>' +
           '<label>Fix pipeline</label><div class="small">' + esc(t.status_label || t.eng_status) + (t.pr_url ? '<br><a href="' + esc(t.pr_url) + '" target="_blank" rel="noopener">Pull request</a>' : '') +
             '<br><span class="muted">Fix approvals stay in the desktop Support desk.</span></div>' +
         '</div>' +
-        '<div><div class="conv">' + conv + '</div>' +
-          '<div style="margin-top:14px"><div class="tabs"><button class="on" data-mode="public">Public reply</button><button data-mode="internal">Internal note</button></div>' +
-          '<div class="composer" id="tk-comp"><textarea id="tk-body" placeholder="Write your reply…"></textarea>' +
+        '<div style="display:flex;flex-direction:column;padding:0">' +
+          '<div style="padding:14px;border-bottom:1px solid var(--line)"><h2>' + esc(t.title) + '</h2><p class="small muted" style="margin:4px 0 0">' + sbadge(t.desk_status) + ' ' + esc(t.ref) + ' · via ' + esc(t.channel) + ' · ' + esc(fmt(t.created_at)) +
+            (t.platform ? ' · ' + esc(t.platform) + ' ' + esc(t.app_version || '') : '') + '</p></div>' +
+          '<div class="conv" style="padding:14px;flex:1">' + conv + '</div>' +
+          '<div style="padding:14px;border-top:1px solid var(--line)"><div class="tabs"><button class="on" data-mode="public">Public reply</button><button data-mode="internal">Internal note</button></div>' +
+          '<div class="composer" id="tk-comp"><textarea id="tk-body" placeholder="Write a reply. It\'s emailed from support@trexpanda.com."' + (closed ? ' disabled' : '') + '></textarea>' +
           '<div class="actions"><select id="tk-macro" style="width:auto"><option value="">Apply macro…</option>' + Object.keys(MACROS).map(function (k) { return '<option>' + esc(k) + '</option>'; }).join('') + '</select>' +
-          '<span style="flex:1"></span><div class="split"><button class="btn primary" id="tk-send">Submit as Pending</button><select id="tk-send-as" aria-label="Submit with another status">' +
-            ['pending', 'open', 'on_hold', 'solved'].map(function (k) { return '<option value="' + k + '">' + ST_NAME[k] + '</option>'; }).join('') + '</select></div></div></div></div>' +
+          '<span style="flex:1"></span><div class="submit"><button class="btn go" id="tk-send" data-st="pending"' + (closed ? ' disabled' : '') + '>Submit as Pending</button>' +
+            '<button class="btn more" id="tk-more" aria-label="Submit with another status" aria-haspopup="true"' + (closed ? ' disabled' : '') + '>▲</button>' +
+            '<div class="menu" id="tk-menu" hidden>' + Object.keys(SUBMIT_KEYS).map(function (k) {
+              return '<button data-st="' + k + '">' + st(k) + ' Submit as ' + ST_NAME[k] + '<kbd>Ctrl+Alt+' + SUBMIT_KEYS[k] + '</kbd></button>'; }).join('') + '</div></div></div></div>' +
+          (closed ? '<p class="small muted">This ticket is closed and can\'t be reopened. If the customer writes again, a new ticket is made.</p>' : '') + '</div>' +
         '</div>' +
-        '<div class="panel">' + (cust ? '<h2>Customer</h2><p>' + esc(t.requester_email) + '<br>' + pill(cust.plan.plan, planTone(cust.plan.plan)) + ' <span class="small muted">' + num(cust.other_tickets) + ' other tickets</span></p>' +
-            '<a class="btn small" href="#accounts/' + esc(cust.id) + '">Open in Accounts</a><h3>Admin notes</h3>' +
-            (cust.notes.length ? '<ul class="list">' + cust.notes.map(function (n) { return '<li>' + (n.pinned ? '📌 ' : '') + '<span class="text">' + esc(n.body) + '</span></li>'; }).join('') + '</ul>' : '<p class="muted small">No notes.</p>')
-          : '<h2>Customer</h2><p class="muted">No Trexpanda account' + (t.requester_email ? ' for ' + esc(t.requester_email) : '') + '.</p>') +
+        '<div>' + (cust ? '<div class="cust">' + av(t.requester_name || t.requester_email, 'user') + '<div><b>' + esc(t.requester_name || cust.name || '') + '</b><br><span class="small muted">' + esc(t.requester_email) + '</span></div></div>' +
+            '<div class="kv"><span>Plan</span><span>' + pill(cust.plan.plan, planTone(cust.plan.plan)) + '</span><span>Other tickets</span><span>' + num(cust.other_tickets) + '</span></div>' +
+            '<a href="#accounts/' + esc(cust.id) + '">Open in Accounts</a><h3>Notes</h3><p class="small muted">Only admins see these. Shown on the account and on this person\'s tickets.</p>' +
+            (cust.notes.length ? '<ul class="list">' + cust.notes.map(function (n) { return '<li>' + (n.pinned ? '📌 ' : '') + '<span class="text">' + esc(n.body) + '</span></li>'; }).join('') + '</ul>' : '<p class="muted small">No notes yet.</p>')
+          : '<div class="cust">' + av(t.requester_email || '?', 'user') + '<div><b>' + esc(t.requester_name || '') + '</b><br><span class="small muted">' + esc(t.requester_email || '') + '</span></div></div><p class="muted small">No Trexpanda account for this email.</p>') +
         '<h3>Audit</h3><ul class="list small">' + (t.audit || []).slice(-8).reverse().map(function (a) { return '<li>' + esc(a.action) + ' <span class="dim">' + esc(ago(a.created_at)) + (a.actor_email ? ' · ' + esc(a.actor_email) : '') + '</span></li>'; }).join('') + '</ul></div>' +
       '</div>';
     on(el.querySelector('.tabs'), 'button', 'click', function (e, b) {
@@ -362,13 +422,21 @@
       $('tk-comp').classList.toggle('internal', mode === 'internal'); $('tk-body').placeholder = mode === 'internal' ? 'Only admins see this note.' : 'Write your reply…';
     });
     $('tk-macro').onchange = function () { if (this.value) { var b = $('tk-body'); b.value = (b.value ? b.value + '\n\n' : '') + MACROS[this.value]; this.value = ''; b.focus(); } };
-    $('tk-send-as').onchange = function () { $('tk-send').textContent = 'Submit as ' + ST_NAME[this.value]; };
-    $('tk-send').onclick = function () {
+    function submit(stv, btn) {
       var body = $('tk-body').value.trim(); if (!body) return toast('Write something first');
-      busy(this, async function () {
-        renderTicket(await rpc('desk_reply', { p_ref: t.ref, p_body: body, p_internal: mode === 'internal', p_status: $('tk-send-as').value }));
+      $('tk-menu').hidden = true;
+      busy(btn, async function () {
+        renderTicket(await rpc('desk_reply', { p_ref: t.ref, p_body: body, p_internal: mode === 'internal', p_status: stv }));
         toast(mode === 'internal' ? 'Note added' : 'Reply sent'); refreshBadge();
       });
+    }
+    $('tk-send').onclick = function () { submit(this.dataset.st, this); };
+    $('tk-more').onclick = function (e) { e.stopPropagation(); $('tk-menu').hidden = !$('tk-menu').hidden; };
+    on($('tk-menu'), 'button[data-st]', 'click', function (e, b) { submit(b.dataset.st, $('tk-send')); });
+    ticketKeys = function (e) {
+      if (!e.ctrlKey || !e.altKey || !$('tk-send') || $('tk-send').disabled) return;
+      var k = Object.keys(SUBMIT_KEYS).find(function (x) { return SUBMIT_KEYS[x] === e.key.toUpperCase(); });
+      if (k) { e.preventDefault(); submit(k, $('tk-send')); }
     };
     $('tk-take').onclick = function () { busy(this, async function () { renderTicket(await rpc('desk_update', { p_ref: t.ref, p: { assignee: 'me' } })); }); };
     $('tk-save').onclick = function () {
@@ -379,51 +447,82 @@
   }
 
   // ---------- Coupons ----------
+  function lastDay(v) { return v ? new Date(v + 'T23:59:59').toISOString() : null; }
+  function firstDay(v) { return v ? new Date(v + 'T00:00:00').toISOString() : null; }
+  function genCode(n) { var a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', out = '', r = crypto.getRandomValues(new Uint32Array(n)); for (var i = 0; i < n; i++) out += a[r[i] % a.length]; return out; }
   RENDER.coupons = async function () {
-    var el = $('v-coupons');
-    el.innerHTML = sectionHead('Coupons', 'Plan codes give Trexpanda Pro when someone redeems them in the app. Discount codes take money off at checkout.') +
-      '<div class="grid g2">' +
-      '<div class="card"><h2>New plan code</h2><p class="help">One code, or many with a prefix (like GIFT-7KQ2MX9A).</p>' +
-        '<div class="grid g2"><div><label for="cp-gives">Gives</label><select id="cp-gives"><option value="30">Pro for 30 days</option><option value="60">Pro for 60 days</option><option value="90">Pro for 90 days</option><option value="365">Pro for 1 year</option><option value="lifetime">Pro for life</option></select></div>' +
-        '<div><label for="cp-many">How many codes</label><input id="cp-many" type="number" min="1" max="500" value="1"></div>' +
-        '<div><label for="cp-code">Code (one code) or prefix (many)</label><input id="cp-code" placeholder="Leave empty for a random code"></div>' +
-        '<div><label for="cp-uses">Total uses per code</label><input id="cp-uses" type="number" min="1" placeholder="Unlimited"></div>' +
-        '<div><label for="cp-last">Last day to redeem</label><input id="cp-last" type="date"></div>' +
-        '<div><label for="cp-note">Private note</label><input id="cp-note" maxlength="80" placeholder="e.g. Product Hunt launch"></div></div>' +
-        '<div class="actions"><button class="btn primary" id="cp-create">Create</button></div><p class="msg" id="cp-msg"></p><textarea id="cp-out" readonly hidden></textarea></div>' +
-      '<div class="card"><h2>New discount code</h2><p class="help">Money off at checkout. People type it on the payment page.</p>' +
-        '<div class="grid g2"><div><label for="dc-code">Code</label><input id="dc-code" placeholder="LAUNCH20"></div>' +
-        '<div><label for="dc-kind">Discount</label><select id="dc-kind"><option value="percent">Percent off</option><option value="amount">Amount off (US$)</option></select></div>' +
-        '<div><label for="dc-value">Value</label><input id="dc-value" placeholder="20"></div>' +
-        '<div><label for="dc-dur">Applies to</label><select id="dc-dur"><option value="once">First payment only</option><option value="repeating">First months</option><option value="forever">Every payment</option></select></div>' +
-        '<div><label for="dc-months">Months (for "First months")</label><input id="dc-months" type="number" min="1" max="36" value="3"></div>' +
-        '<div><label for="dc-uses">Total uses</label><input id="dc-uses" type="number" min="1" placeholder="Unlimited"></div>' +
-        '<div><label for="dc-last">Last day</label><input id="dc-last" type="date"></div>' +
-        '<div><label>&nbsp;</label><div class="check"><input type="checkbox" id="dc-new"><label for="dc-new">New customers only</label></div></div></div>' +
-        '<div class="actions"><button class="btn primary" id="dc-create">Create</button></div><p class="msg" id="dc-msg"></p></div>' +
+    var el = $('v-coupons'), mode = 'one';
+    el.innerHTML = '<h1>Coupon codes</h1><p class="help">Plan codes give Trexpanda Pro when someone redeems them in the app.</p>' +
+      '<div class="grid2"><div class="card">' +
+        '<div class="head" style="align-items:center"><h2 class="grow">New code</h2><div class="seg" id="cp-mode"><button class="on" data-m="one">One code</button><button data-m="many">Many codes</button></div></div>' +
+        '<div id="cp-one"><label for="cp-code">Code <span class="hint">— what customers type</span></label><div class="row"><input id="cp-code" class="grow" placeholder="LAUNCH60" maxlength="40"><button class="btn" id="cp-gen" type="button">Generate</button></div></div>' +
+        '<div id="cp-many" hidden><div class="two"><div><label for="cp-count">How many</label><input id="cp-count" type="number" min="1" max="500" value="10"></div>' +
+          '<div><label for="cp-prefix">Prefix <span class="hint">(optional)</span></label><input id="cp-prefix" placeholder="GIFT" maxlength="12"></div></div>' +
+          '<p class="small muted">Each code works once, like GIFT-7KQ2-MX9A.</p></div>' +
+        '<label>Gives</label><div class="choice">' +
+          '<label><input type="radio" name="cp-gives" value="days" checked> Unlimited for <input type="number" id="cp-days" min="1" max="3650" value="30"> days' +
+            '<span class="chips" id="cp-chips"><button type="button" data-d="30" class="on">30 days</button><button type="button" data-d="60">60 days</button><button type="button" data-d="90">90 days</button><button type="button" data-d="365">1 year</button></span></label>' +
+          '<label><input type="radio" name="cp-gives" value="until"> Unlimited until <input type="date" id="cp-until"></label>' +
+          '<label><input type="radio" name="cp-gives" value="lifetime"> Lifetime, never ends</label></div>' +
+        '<div id="cp-uses-row"><label for="cp-uses">Total uses <span class="hint">— blank for no limit</span></label><input id="cp-uses" type="number" min="1" placeholder="No limit"></div>' +
+        '<div class="two"><div><label for="cp-first">First day <span class="hint">(optional)</span></label><input id="cp-first" type="date"></div>' +
+          '<div><label for="cp-last">Last day <span class="hint">(optional)</span></label><input id="cp-last" type="date"></div></div>' +
+        '<label for="cp-note">Note <span class="hint">— only you see this</span></label><textarea id="cp-note" style="min-height:60px" maxlength="300" placeholder="e.g. Launch email, December"></textarea>' +
+        '<div class="actions"><button class="btn primary" id="cp-create">Create code</button></div><p class="msg" id="cp-msg"></p><textarea id="cp-out" readonly hidden></textarea>' +
       '</div>' +
-      '<div class="card"><div class="head"><div class="grow"><h2>Plan codes</h2></div><button class="btn small" id="cp-copyall">Copy all</button><button class="btn small" id="cp-csv">Download CSV</button></div><div class="tablewrap" id="cp-list"></div></div>' +
-      '<div class="card"><div class="head"><div class="grow"><h2>Discount codes</h2></div></div><div class="tablewrap" id="dc-list"></div></div>';
+      '<div class="card"><div class="tools"><input id="cp-search" placeholder="Search codes and notes"><button class="btn small" id="cp-copyall">Copy all</button><button class="btn small" id="cp-csv">Download CSV</button><span class="small muted" id="cp-count-label" style="margin-left:auto"></span></div><div class="tablewrap" id="cp-list"></div></div></div>' +
+      '<h1 style="margin-top:28px">Discount codes</h1><p class="help">Money off Trexpanda Pro at checkout. Customers type the code on the payment page.</p>' +
+      '<div class="grid2"><div class="card"><h2>New discount code</h2>' +
+        '<label for="dc-code">Code <span class="hint">— what customers type (letters, numbers, - or _)</span></label><div class="row"><input id="dc-code" class="grow" placeholder="WELCOME50"><button class="btn" id="dc-gen" type="button">Generate</button></div>' +
+        '<label>Discount</label><div class="choice">' +
+          '<label><input type="radio" name="dc-kind" value="percent" checked> Percent off <input id="dc-pct" type="number" min="1" max="100" value="50"> %</label>' +
+          '<label><input type="radio" name="dc-kind" value="amount"> Amount off US$ <input id="dc-amt" placeholder="5.00"></label></div>' +
+        '<label>How long</label><div class="choice">' +
+          '<label><input type="radio" name="dc-dur" value="once" checked> First payment only</label>' +
+          '<label><input type="radio" name="dc-dur" value="repeating"> First <input id="dc-months" type="number" min="1" max="36" value="3"> months</label>' +
+          '<label><input type="radio" name="dc-dur" value="forever"> Every payment (forever)</label></div>' +
+        '<div class="two"><div><label for="dc-uses">Total uses <span class="hint">— blank for no limit</span></label><input id="dc-uses" type="number" min="1" placeholder="No limit"></div>' +
+          '<div><label for="dc-last">Last day <span class="hint">(optional)</span></label><input id="dc-last" type="date"></div></div>' +
+        '<div class="check"><input type="checkbox" id="dc-new"><label for="dc-new">New customers only (never paid before)</label></div>' +
+        '<div class="actions"><button class="btn primary" id="dc-create">Create discount code</button></div><p class="msg" id="dc-msg"></p></div>' +
+      '<div class="card"><div class="tablewrap" id="dc-list"></div></div></div>';
+    on($('cp-mode'), 'button', 'click', function (e, b) {
+      mode = b.dataset.m; $('cp-mode').querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); });
+      $('cp-one').hidden = mode !== 'one'; $('cp-many').hidden = mode !== 'many'; $('cp-uses-row').hidden = mode === 'many';
+      $('cp-create').textContent = mode === 'many' ? 'Create codes' : 'Create code';
+    });
+    $('cp-gen').onclick = function () { $('cp-code').value = genCode(8); };
+    $('dc-gen').onclick = function () { $('dc-code').value = genCode(8); };
+    on($('cp-chips'), 'button', 'click', function (e, b) {
+      e.preventDefault(); $('cp-days').value = b.dataset.d; el.querySelector('input[name=cp-gives][value=days]').checked = true;
+      $('cp-chips').querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); });
+    });
+    $('cp-days').oninput = function () { var v = this.value; $('cp-chips').querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x.dataset.d === v); }); };
+    $('cp-until').onfocus = function () { el.querySelector('input[name=cp-gives][value=until]').checked = true; };
     $('cp-create').onclick = function () {
-      var gives = $('cp-gives').value, n = parseInt($('cp-many').value, 10) || 1, code = $('cp-code').value.trim(), uses = $('cp-uses').value ? parseInt($('cp-uses').value, 10) : null;
-      var last = $('cp-last').value ? new Date($('cp-last').value + 'T23:59:59').toISOString() : null, note = $('cp-note').value.trim() || null;
-      var kind = gives === 'lifetime' ? 'lifetime' : 'days', days = gives === 'lifetime' ? null : parseInt(gives, 10);
+      var kind = el.querySelector('input[name=cp-gives]:checked').value;
+      var p = { mode: mode, kind: kind, note: $('cp-note').value.trim() || null,
+        starts_at: firstDay($('cp-first').value), expires_at: lastDay($('cp-last').value) };
+      if (kind === 'days') p.days = parseInt($('cp-days').value, 10);
+      if (kind === 'until') { if (!$('cp-until').value) return say('cp-msg', 'Pick the end date.', 'bad'); p.until = lastDay($('cp-until').value); }
+      if (mode === 'many') { p.count = parseInt($('cp-count').value, 10) || 0; p.prefix = $('cp-prefix').value.trim(); }
+      else { p.code = $('cp-code').value.trim() || null; p.max_redemptions = $('cp-uses').value ? parseInt($('cp-uses').value, 10) : null; }
       busy(this, async function () {
-        var r = n > 1
-          ? await rpc('admin_create_coupons_bulk', { p_count: n, p_prefix: code, p_kind: kind, p_days: days, p_max_redemptions: uses || 1, p_expires_at: last, p_batch: note })
-          : await rpc('admin_create_coupon', { p_code: code || null, p_kind: kind, p_days: days, p_max_redemptions: uses, p_expires_at: last, p_batch: note });
-        if (!r.ok) return say('cp-msg', r.error, 'bad');
-        var codes = r.codes || [r.code];
-        say('cp-msg', 'Created ' + codes.length + (codes.length === 1 ? ' code: ' + codes[0] : ' codes.'), 'good');
-        $('cp-out').hidden = codes.length < 2; $('cp-out').value = codes.join('\n');
-        loadCoupons();
+        try {
+          var r = await rpc('admin_coupon_create', { p: p }), codes = r.codes || [];
+          say('cp-msg', 'Created ' + codes.length + (codes.length === 1 ? ' code: ' + codes[0] : ' codes. They\'re below; copy or download them.'), 'good');
+          $('cp-out').hidden = codes.length < 2; $('cp-out').value = codes.join('\n');
+          if (mode === 'one') $('cp-code').value = '';
+          loadCoupons();
+        } catch (err) { say('cp-msg', err.message, 'bad'); }
       });
     };
+    $('cp-search').onkeydown = function (e) { if (e.key === 'Enter') loadCoupons(); };
     $('dc-create').onclick = function () {
-      var kind = $('dc-kind').value;
-      var a = { code: $('dc-code').value, duration: $('dc-dur').value, months: $('dc-months').value, max_redemptions: $('dc-uses').value || null,
-        expires_at: $('dc-last').value ? new Date($('dc-last').value + 'T23:59:59').toISOString() : null, first_time: $('dc-new').checked };
-      if (kind === 'percent') a.percent_off = $('dc-value').value; else a.amount_off = $('dc-value').value;
+      var kind = el.querySelector('input[name=dc-kind]:checked').value, dur = el.querySelector('input[name=dc-dur]:checked').value;
+      var a = { code: $('dc-code').value, duration: dur, months: $('dc-months').value, max_redemptions: $('dc-uses').value || null,
+        expires_at: lastDay($('dc-last').value), first_time: $('dc-new').checked };
+      if (kind === 'percent') a.percent_off = $('dc-pct').value; else a.amount_off = $('dc-amt').value;
       busy(this, async function () {
         try { var r = await act('discount_create', a); say('dc-msg', 'Created ' + r.code, 'good'); loadDiscounts(); }
         catch (e) { say('dc-msg', e.message, 'bad'); }
@@ -431,33 +530,44 @@
     };
     loadCoupons(); loadDiscounts();
   };
+  function gives(c) {
+    return c.kind === 'lifetime' ? 'Lifetime' : c.kind === 'until' ? 'Until ' + day(c.until_at) : num(c.days) + ' days';
+  }
+  function valid(c) {
+    if (!c.starts_at && !c.expires_at) return 'Any time';
+    if (c.starts_at && c.expires_at) return day(c.starts_at) + ' to ' + day(c.expires_at);
+    return c.starts_at ? 'From ' + day(c.starts_at) : 'Until ' + day(c.expires_at);
+  }
   var couponRows = [];
   async function loadCoupons() {
     var box = $('cp-list');
     try {
-      couponRows = await rpc('admin_list_coupons', { p_limit: 2000 });
+      couponRows = await rpc('admin_coupons', { p_search: ($('cp-search') && $('cp-search').value.trim()) || null });
+      $('cp-count-label').textContent = couponRows.length + (couponRows.length === 1 ? ' code' : ' codes');
       $('cp-copyall').onclick = function () { copy(couponRows.map(function (c) { return c.code; }).join('\n')); };
       $('cp-csv').onclick = function () {
-        download('trexpanda-codes.csv', 'code,gives,uses,max_uses,last_day,note,active,created\n' + couponRows.map(function (c) {
-          return [c.code, c.kind === 'lifetime' ? 'lifetime' : c.days + ' days', c.times_redeemed, c.max_redemptions || '', c.expires_at || '', '"' + String(c.batch || '').replace(/"/g, '""') + '"', c.active, c.created_at].join(',');
+        var q = function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; };
+        download('trexpanda-codes.csv', 'code,gives,used,max_uses,first_day,last_day,note,active,created\n' + couponRows.map(function (c) {
+          return [c.code, gives(c), c.times_redeemed, c.max_redemptions || '', c.starts_at || '', c.expires_at || '', c.note || '', c.active, c.created_at].map(q).join(',');
         }).join('\n'));
       };
       if (!couponRows.length) { box.innerHTML = '<p class="muted" style="padding:12px">No codes yet.</p>'; return; }
-      box.innerHTML = '<table><thead><tr><th>Code</th><th>Gives</th><th>Used</th><th>Last day</th><th>Note</th><th>Status</th><th></th></tr></thead><tbody>' + couponRows.map(function (c) {
-        var expired = c.expires_at && new Date(c.expires_at) < new Date(), full = c.max_redemptions && c.times_redeemed >= c.max_redemptions;
-        return '<tr><td class="nowrap"><code>' + esc(c.code) + '</code></td><td>' + (c.kind === 'lifetime' ? 'Pro for life' : 'Pro for ' + num(c.days) + ' days') + '</td>' +
-          '<td>' + num(c.times_redeemed) + (c.max_redemptions ? ' / ' + num(c.max_redemptions) : '') + '</td><td>' + esc(day(c.expires_at) || '-') + '</td><td>' + esc(c.batch || '') + '</td>' +
-          '<td>' + (!c.active ? pill('Paused', 'warn') : expired ? pill('Ended') : full ? pill('Used up') : pill('Active', 'good')) + '</td>' +
-          '<td class="nowrap"><button class="btn small" data-a="copy" data-c="' + esc(c.code) + '">Copy</button> <button class="btn small" data-a="' + (c.active ? 'pause' : 'resume') + '" data-c="' + esc(c.code) + '">' + (c.active ? 'Pause' : 'Resume') + '</button> ' +
+      box.innerHTML = '<table><thead><tr><th>Code <span class="hint">(click to copy)</span></th><th>Gives</th><th>Used</th><th>Valid</th><th>Status</th><th></th></tr></thead><tbody>' + couponRows.map(function (c) {
+        var now = new Date(), expired = c.expires_at && new Date(c.expires_at) < now, early = c.starts_at && new Date(c.starts_at) > now;
+        var full = c.max_redemptions && c.times_redeemed >= c.max_redemptions;
+        return '<tr><td><code class="copy" data-copy="' + esc(c.code) + '" title="Copy">' + esc(c.code) + '</code>' + (c.note ? '<br><span class="small muted">' + esc(c.note) + '</span>' : '') + '</td><td>' + esc(gives(c)) + '</td>' +
+          '<td>' + num(c.times_redeemed) + (c.max_redemptions ? ' / ' + num(c.max_redemptions) : '') + '</td><td class="small">' + esc(valid(c)) + '</td>' +
+          '<td>' + (!c.active ? pill('Paused', 'warn') : expired ? pill('Ended') : full ? pill('Used up') : early ? pill('Not yet', 'blue') : pill('Active', 'good')) + '</td>' +
+          '<td class="nowrap"><button class="btn small" data-a="' + (c.active ? 'pause' : 'resume') + '" data-c="' + esc(c.code) + '">' + (c.active ? 'Pause' : 'Resume') + '</button> ' +
           '<button class="btn small" data-a="edit" data-c="' + esc(c.code) + '">Edit</button> <button class="btn small ghost-danger" data-a="delete" data-c="' + esc(c.code) + '">Delete</button></td></tr>';
       }).join('') + '</tbody></table>';
+      on(box, 'code[data-copy]', 'click', function (e, c) { copy(c.dataset.copy); });
       on(box, 'button[data-a]', 'click', async function (e, b) {
-        var code = b.dataset.c, a = b.dataset.a;
-        if (a === 'copy') return copy(code);
+        var code = b.dataset.c, a = b.dataset.a, row = couponRows.find(function (c) { return c.code === code; }) || {};
         if (a === 'delete' && !(await ask({ title: 'Delete ' + code + '?', html: '<p>People who already redeemed it keep their plan.</p>', okText: 'Delete', danger: true }))) return;
         var p = {};
         if (a === 'edit') {
-          var uses = await ask({ title: 'Edit ' + code, html: '<p class="help">Leave empty for unlimited.</p>', input: { label: 'Total uses', value: (couponRows.find(function (c) { return c.code === code; }) || {}).max_redemptions || '', type: 'number' }, okText: 'Save' });
+          var uses = await ask({ title: 'Edit ' + code, html: '<p class="help">Total uses. Leave empty for no limit.</p>', input: { label: 'Total uses', value: row.max_redemptions || '', type: 'number' }, okText: 'Save' });
           if (uses === false) return; p.max_redemptions = uses;
         }
         busy(b, async function () { await rpc('admin_coupon_update', { p_code: code, p_action: a, p: p }); toast('Done'); loadCoupons(); });
@@ -485,11 +595,17 @@
     var el = $('v-accounts');
     el.innerHTML = sectionHead('Accounts', 'Everyone with a Trexpanda account. Manage opens one account.',
       '<div class="row"><input id="ac-search" placeholder="Search name, email, username" value="' + esc(acctSearch) + '"><button class="btn" id="ac-go">Search</button></div>') +
-      '<div class="tablewrap" id="ac-list"><p class="muted" style="padding:12px">Loading…</p></div><div id="ac-drawer"></div>';
+      '<div class="tablewrap" id="ac-list" style="max-height:none"><p class="muted" style="padding:12px">Loading…</p></div>';
     $('ac-go').onclick = function () { acctSearch = $('ac-search').value; loadAccounts(); };
     $('ac-search').onkeydown = function (e) { if (e.key === 'Enter') $('ac-go').click(); };
     await loadAccounts();
     if (args && args[0]) manage(args[0]);
+    on($('ac-list'), 'button[data-manage]', 'click', function (e, b) {
+      var id = b.dataset.manage, open = $('ac-list').querySelector('tr.manage');
+      var same = open && open.dataset.id === id;
+      closeManage();
+      if (!same) { history.replaceState(null, '', '#accounts/' + id); manage(id); } else history.replaceState(null, '', '#accounts');
+    });
   };
   async function loadAccounts() {
     var box = $('ac-list');
@@ -497,27 +613,48 @@
       var rows = await rpc('admin_accounts', { p_search: acctSearch || null, p_limit: 300 });
       if (!rows.length) { box.innerHTML = '<p class="muted" style="padding:12px">No accounts found.</p>'; return; }
       box.innerHTML = '<table><thead><tr><th>Name and email</th><th>Plan</th><th>Expansions</th><th>Last active</th><th>Devices</th><th>Joined</th><th></th></tr></thead><tbody>' + rows.map(function (u) {
-        return '<tr><td><b>' + esc(u.name || u.username || '-') + '</b><br><span class="muted">' + esc(u.email) + '</span>' + (u.is_admin ? ' ' + pill('admin', 'blue') : '') + (u.banned ? ' ' + pill('deactivated', 'bad') : '') + '</td>' +
+        return '<tr data-id="' + esc(u.id) + '"><td><b>' + esc(u.name || u.username || '-') + '</b><br><span class="muted">' + esc(u.email) + '</span>' + (u.is_admin ? ' ' + pill('admin', 'blue') : '') + (u.banned ? ' ' + pill('deactivated', 'bad') : '') + '</td>' +
           '<td>' + pill(u.plan, planTone(u.plan)) + (u.plan === 'Trial' ? '<br><span class="small muted">ends ' + esc(day(u.trial_ends_at)) + '</span>' : '') + '</td>' +
           '<td>' + num(u.expansions) + '</td><td>' + esc(ago(u.last_active || u.last_sign_in_at) || '-') + '</td><td>' + num(u.devices) + '</td><td class="nowrap">' + esc(day(u.created_at)) + '</td>' +
-          '<td><a class="btn small" href="#accounts/' + esc(u.id) + '">Manage</a></td></tr>';
+          '<td><button class="btn small" data-manage="' + esc(u.id) + '">Manage</button></td></tr>';
       }).join('') + '</tbody></table>';
     } catch (e) { box.innerHTML = '<p class="msg bad" style="padding:12px">' + esc(e.message) + '</p>'; }
   }
+  // Manage opens inline, under the account's row (like FilesBolt).
+  function closeManage() {
+    var list = $('ac-list'); if (!list) return;
+    list.querySelectorAll('tr.manage').forEach(function (r) { r.remove(); });
+    list.querySelectorAll('tr.open-row').forEach(function (r) { r.classList.remove('open-row'); });
+    list.querySelectorAll('button[data-manage]').forEach(function (b) { b.textContent = 'Manage'; });
+  }
+  function manageRow(id) {
+    var list = $('ac-list'), tb = list && list.querySelector('tbody'); if (!tb) return null;
+    var row = tb.querySelector('tr.manage[data-id="' + CSS.escape(id) + '"]');
+    if (row) return row;
+    closeManage();
+    row = document.createElement('tr'); row.className = 'manage'; row.dataset.id = id;
+    row.innerHTML = '<td colspan="7"><p class="muted">Loading…</p></td>';
+    var owner = tb.querySelector('tr[data-id="' + CSS.escape(id) + '"]');
+    if (owner) { owner.classList.add('open-row'); owner.after(row); var b = owner.querySelector('button[data-manage]'); if (b) b.textContent = 'Close'; }
+    else tb.prepend(row);
+    return row;
+  }
   async function manage(id) {
-    var d = $('ac-drawer');
-    d.innerHTML = '<div class="drawer"><p class="muted">Loading…</p></div>';
-    try { renderManage(await rpc('admin_account', { p_user: id })); } catch (e) { d.innerHTML = '<div class="drawer"><p class="msg bad">' + esc(e.message) + '</p><a class="btn" href="#accounts">Close</a></div>'; }
+    var row = manageRow(id); if (!row) return;
+    try { renderManage(await rpc('admin_account', { p_user: id })); }
+    catch (e) { row.firstElementChild.innerHTML = '<p class="msg bad">' + esc(e.message) + '</p>'; }
   }
   function renderManage(a) {
-    var d = $('ac-drawer'), p = a.plan || {}, isSuper = me.role === 'super';
-    d.innerHTML = '<div class="drawer" role="dialog" aria-label="Manage account">' +
-      '<div class="head"><div class="grow"><h1>' + esc(a.name || a.email) + '</h1><p class="help">' + esc(a.email) + ' · joined ' + esc(day(a.created_at)) + (a.provider ? ' · signs in with ' + esc(a.provider) : '') + '</p></div><a class="btn" href="#accounts">Close</a></div>' +
-      '<div class="grid g2">' +
-        '<div class="card"><h2>Profile</h2><p>Username: ' + esc(a.username || '-') + '<br>Email: ' + esc(a.email) + ' <button class="btn link small" id="mg-email">Change</button><br>' +
+    var row = manageRow(a.id), p = a.plan || {}, isSuper = me.role === 'super';
+    if (!row) return;
+    var d = document.createElement('td'); d.colSpan = 7; row.replaceChildren(d);   // fresh cell: no stacked listeners
+    d.innerHTML = '<div role="region" aria-label="Manage account">' +
+      '<p class="small muted" style="margin:0 0 10px">' + esc(a.email) + ' · joined ' + esc(day(a.created_at)) + (a.provider ? ' · signs in with ' + esc(a.provider) : '') + '</p>' +
+      '<div class="mgrid">' +
+        '<div class="mbox"><h3>Profile</h3><p>Username: ' + esc(a.username || '-') + '<br>Email: ' + esc(a.email) + ' <button class="btn link small" id="mg-email">Change</button><br>' +
           'Last sign-in: ' + esc(fmt(a.last_sign_in_at) || '-') + '<br>Snippets: ' + num(a.snippet_count) + (a.banned ? '<br>' + pill('Deactivated', 'bad') : '') + '</p>' +
           '<div class="actions"><button class="btn small" id="mg-reset">Send password reset link</button></div></div>' +
-        '<div class="card"><h2>Plan</h2><p>' + pill(p.plan, planTone(p.plan)) + ' ' +
+        '<div class="mbox"><h3>Plan</h3><p>' + pill(p.plan, planTone(p.plan)) + ' ' +
           (p.sub_status ? 'Subscription: ' + esc(p.sub_status) + (p.cancel_at_period_end ? ' (ends ' + esc(day(p.renews_at)) + ')' : p.renews_at ? ' (renews ' + esc(day(p.renews_at)) + ')' : '') : '') +
           (p.has_grant ? '<br>Code/comp: ' + (p.grant_until ? 'until ' + esc(day(p.grant_until)) : 'for life') + ' (' + esc(p.grant_source) + ')' : '') +
           (p.plan === 'Trial' ? '<br>Trial ends ' + esc(day(p.trial_ends_at)) : '') + '</p>' +
@@ -526,30 +663,32 @@
           (p.sub_status ? '<div class="actions">' + (p.cancel_at_period_end ? '<button class="btn small" data-r="renewal_resume">Turn renewal back on</button>' : '<button class="btn small" data-r="renewal_cancel">Cancel renewal</button>') +
             '<button class="btn small" data-r="renewal_pause">Pause</button><button class="btn small" data-r="renewal_unpause">Resume payments</button><a class="btn small" href="#payments/' + esc(a.id) + '">Payments &amp; refunds</a></div>' : '') +
         '</div>' +
-        '<div class="card"><h2>Emails</h2><p class="help">Which emails this person gets. Changes are kept in the consent history.</p>' +
+        '<div class="mbox"><h3>Emails</h3><p class="help">Which emails this person gets. Changes are kept in the consent history.</p>' +
           [['news', 'Tips, news and offers'], ['trial', 'Trial reminders'], ['monthly', 'Monthly summary']].map(function (k) {
             return '<div class="check"><input type="checkbox" id="mg-e-' + k[0] + '"' + (a.emails[k[0]] ? ' checked' : '') + '><label for="mg-e-' + k[0] + '">' + k[1] + '</label></div>';
           }).join('') + '<div class="actions"><button class="btn small" id="mg-emails">Save</button></div>' +
           '<h3>Recent emails</h3><ul class="list small">' + ((a.emails_sent || []).length ? a.emails_sent.slice(0, 8).map(function (q) { return '<li>' + esc(q.kind) + ' ' + pill(q.status, q.status === 'sent' ? 'good' : q.status === 'failed' ? 'bad' : '') + ' <span class="dim">' + esc(ago(q.sent_at || q.created_at)) + '</span></li>'; }).join('') : '<li class="muted">None.</li>') + '</ul></div>' +
-        '<div class="card"><h2>Notes</h2><p class="help">Private to admins. They also show on this person\'s tickets.</p><textarea id="mg-note" placeholder="Add a note…" style="min-height:70px"></textarea>' +
+      '</div><div class="mgrid" style="margin-top:12px">' +
+        '<div class="mbox"><h3>Notes</h3><p class="help">Private to admins. They also show on this person\'s tickets.</p><textarea id="mg-note" placeholder="Add a note…" style="min-height:70px"></textarea>' +
           '<div class="row" style="margin-top:6px"><div class="check"><input type="checkbox" id="mg-pin"><label for="mg-pin">Pin</label></div><button class="btn small primary" id="mg-note-add">Add note</button></div>' +
           '<ul class="list" id="mg-notes">' + (a.notes || []).map(function (n) {
             return '<li>' + (n.pinned ? '📌 ' : '') + '<span class="text">' + esc(n.body) + '</span><br><span class="small dim">' + esc(n.author || '') + ' · ' + esc(ago(n.created_at)) + '</span> ' +
               '<button class="btn link small" data-n="' + n.id + '" data-a="' + (n.pinned ? 'unpin' : 'pin') + '">' + (n.pinned ? 'Unpin' : 'Pin') + '</button><button class="btn link small" data-n="' + n.id + '" data-a="delete">Delete</button></li>';
           }).join('') + '</ul></div>' +
-        '<div class="card"><h2>Devices</h2><p class="help">Counts only. Snippet text is never shown here.</p><ul class="list">' + ((a.devices || []).length ? a.devices.map(function (x) {
+        '<div class="mbox"><h3>Devices</h3><p class="help">Counts only. Snippet text is never shown here.</p><ul class="list">' + ((a.devices || []).length ? a.devices.map(function (x) {
           return '<li>' + esc(x.platform || 'device') + ' · ' + num(x.expansions) + ' expansions · last seen ' + esc(ago(x.updated_at)) + '</li>'; }).join('') : '<li class="muted">No devices have reported usage.</li>') + '</ul>' +
           '<h3>Tickets</h3><ul class="list">' + ((a.tickets || []).length ? a.tickets.map(function (t) { return '<li>' + st(t.desk_status) + ' <a href="#support/' + esc(t.ref) + '">' + esc(t.ref) + '</a> ' + esc(t.title) + '</li>'; }).join('') : '<li class="muted">None.</li>') + '</ul></div>' +
-        '<div class="card"><h2>History</h2><ul class="list small">' + (a.history || []).map(function (x) { return '<li>' + esc(x.what) + ' <span class="dim">' + esc(fmt(x.at)) + (x.by ? ' · ' + esc(x.by) : '') + '</span></li>'; }).join('') + '</ul>' +
+        '<div class="mbox"><h3>History</h3><ul class="list small">' + (a.history || []).map(function (x) { return '<li>' + esc(x.what) + ' <span class="dim">' + esc(fmt(x.at)) + (x.by ? ' · ' + esc(x.by) : '') + '</span></li>'; }).join('') + '</ul>' +
           '<h3>Consent history</h3><p class="help">Kept for legal records.</p><ul class="list small">' + ((a.consent || []).length ? a.consent.map(function (c) {
             return '<li>' + esc(c.kind) + ': ' + (c.answer ? 'yes' : 'no') + ' <span class="dim">' + esc(fmt(c.created_at)) + ' · ' + esc(c.source) + '</span></li>'; }).join('') : '<li class="muted">No choices recorded yet.</li>') + '</ul></div>' +
       '</div>' +
-      '<div class="danger"><h3>Danger zone</h3><div class="actions">' +
-        (a.banned ? '<button class="btn small" data-d="account_reactivate">Reactivate</button>' : '<button class="btn small ghost-danger" data-d="account_deactivate">Deactivate</button>') +
-        '<button class="btn small ghost-danger" data-d="account_reset_two_step">Turn off two-step sign-in</button>' +
-        (isSuper ? '<button class="btn small danger" data-d="account_delete">Delete account</button>' : '') + '</div>' +
-        '<p class="small muted">Deactivated people can\'t sign in or sync. Deleting removes the account and its snippets for good and cancels any subscription.</p></div>' +
-      '</div>';
+      '<div class="danger" style="margin-top:12px"><h3>Danger zone</h3><div class="dgrid3">' +
+        (a.banned ? '<div><b>Reactivate</b><p>They can sign in and sync again.</p><button class="btn small" data-d="account_reactivate">Reactivate</button></div>'
+                  : '<div><b>Deactivate</b><p>Signs them out everywhere until you reactivate.</p><button class="btn small ghost-danger" data-d="account_deactivate">Deactivate</button></div>') +
+        '<div><b>Two-step sign-in</b><p>Turn it off only when you\'re sure the request came from the account owner.</p><button class="btn small ghost-danger" data-d="account_reset_two_step">Turn off two-step</button></div>' +
+        (isSuper ? '<div><b>Delete account</b><p>Deletes the account and its snippets for good and cancels any subscription. Can\'t be undone.</p><button class="btn small danger" data-d="account_delete">Delete account</button></div>'
+                 : '<div><b>Delete account</b><p>Only a super admin can delete accounts.</p></div>') +
+      '</div></div></div>';
     var reload = function () { return manage(a.id); };
     $('mg-email').onclick = async function () {
       var v = await ask({ title: 'Change email', html: '<p class="help">The new email is confirmed right away. The person is told at both addresses.</p>', input: { label: 'New email', value: a.email, type: 'email' }, okText: 'Change' });
@@ -579,7 +718,7 @@
         account_delete: ['Delete this account for good?', 'This removes the account and its snippets and cancels any subscription. It can\'t be undone. Type DELETE to confirm.', 'Delete account'] }[what];
       var ok = await ask({ title: words[0], html: '<p>' + esc(words[1]) + '</p>', okText: words[2], danger: what !== 'account_reactivate', input: what === 'account_delete' ? { label: 'Type DELETE' } : null });
       if (!ok || (what === 'account_delete' && ok !== 'DELETE')) return;
-      busy(b, async function () { await act(what, { user_id: a.id }); toast('Done'); if (what === 'account_delete') { location.hash = '#accounts'; } else reload(); });
+      busy(b, async function () { await act(what, { user_id: a.id }); toast('Done'); if (what === 'account_delete') { closeManage(); history.replaceState(null, '', '#accounts'); loadAccounts(); } else reload(); });
     });
   }
 
@@ -628,19 +767,20 @@
     };
     try {
       var rows = await rpc('admin_errors', { p_limit: 300 });
-      $('er-list').innerHTML = rows.length ? '<table><thead><tr><th>Error</th><th>Times</th><th>Platform</th><th>Version</th><th>First seen</th><th>Last seen</th><th>Status</th></tr></thead><tbody>' + rows.map(function (x) {
-        return '<tr class="click" data-ref="' + esc(x.ref) + '"><td>' + esc(x.title) + '<br><span class="small dim">' + esc(x.ref) + '</span></td><td>' + num(x.occurrences) + '</td><td>' + esc(x.platform || '') + '</td><td>' + esc(x.app_version || '') + '</td>' +
-          '<td class="nowrap">' + esc(ago(x.first_seen)) + '</td><td class="nowrap">' + esc(ago(x.last_seen)) + '</td><td>' + pill(x.eng_status) + '</td></tr>';
-      }).join('') + '</tbody></table>' : '<p class="muted" style="padding:12px">No open error reports.</p>';
-      on($('er-list'), 'tr.click', 'click', function (e, tr) { openErr(tr.dataset.ref); });
+      $('er-list').className = '';
+      $('er-list').innerHTML = rows.length ? rows.map(function (x) {
+        return '<details class="err" data-ref="' + esc(x.ref) + '"><summary><b>' + esc(x.title) + '</b><span class="small muted">×' + num(x.occurrences) + ' · ' + esc(x.platform || '') + ' ' + esc(x.app_version || '') +
+          ' · first ' + esc(ago(x.first_seen)) + ' · last ' + esc(ago(x.last_seen)) + '</span>' + pill(x.eng_status) + '</summary><pre>Loading…</pre></details>';
+      }).join('') : '<div class="card"><p class="muted" style="margin:0">No open error reports.</p></div>';
+      $('er-list').querySelectorAll('details.err').forEach(function (d) {
+        d.addEventListener('toggle', async function () {
+          if (!d.open || d.dataset.loaded) return; d.dataset.loaded = '1';
+          try { var t = await rpc('desk_ticket', { p_ref: d.dataset.ref }); d.querySelector('pre').textContent = d.dataset.ref + '\n\n' + (t.diagnostics || t.description || '(no details)'); }
+          catch (e) { d.querySelector('pre').textContent = e.message; d.dataset.loaded = ''; }
+        });
+      });
     } catch (e) { fail(el, e); }
   };
-  async function openErr(ref) {
-    try {
-      var t = await rpc('desk_ticket', { p_ref: ref });
-      await ask({ title: t.title, html: '<p class="small muted">' + esc(ref) + ' · ' + esc(t.platform || '') + ' ' + esc(t.app_version || '') + ' · ×' + num(t.occurrences) + '</p><pre class="text small" style="max-height:320px;overflow:auto;background:var(--panel);padding:8px;border-radius:8px">' + esc(t.diagnostics || t.description || '') + '</pre>', okText: 'Close' });
-    } catch (e) { toast(e.message); }
-  }
 
   // ---------- Emails ----------
   RENDER.emails = async function () {

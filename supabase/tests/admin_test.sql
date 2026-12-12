@@ -263,4 +263,34 @@ end $$;
 commit;
 do $$ begin raise notice 'A9 ok: overview, account search, notes, plan, emails, history'; end $$;
 
+-- A10: plan codes: one, many, "until a date", first day; redeeming honours them ---------------
+begin;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-00000000000b',true);
+select set_config('request.jwt.claim.aal','aal2',true);
+set local role authenticated;
+do $$ declare r jsonb; begin
+  r := public.admin_coupon_create('{"mode":"one","code":"until-test","kind":"until","until":"2099-01-01T00:00:00Z","note":"far"}');
+  r := public.admin_coupon_create('{"mode":"one","code":"LATER","kind":"days","days":30,"starts_at":"2099-01-01T00:00:00Z"}');
+  r := public.admin_coupon_create('{"mode":"many","prefix":"gift","count":3,"kind":"days","days":90}');
+  if jsonb_array_length(r->'codes') <> 3 or (r->'codes'->>0) !~ '^GIFT-[A-Z2-9]{4}-[A-Z2-9]{4}$' then raise exception 'A10 FAIL: bulk %', r; end if;
+  begin perform public.admin_coupon_create('{"mode":"one","code":"UNTIL-TEST","kind":"days","days":5}'); raise exception 'A10 FAIL: duplicate';
+  exception when unique_violation then null; end;
+  begin perform public.admin_coupon_create('{"mode":"one","kind":"until","until":"2001-01-01"}'); raise exception 'A10 FAIL: past until';
+  exception when invalid_parameter_value then null; end;
+  if (select count(*) from jsonb_array_elements(public.admin_coupons('gift'))) <> 3 then raise exception 'A10 FAIL: search'; end if;
+  if (select max_redemptions from public.coupons where code = (r->'codes'->>0)) <> 1 then raise exception 'A10 FAIL: bulk codes work once'; end if;
+end $$;
+commit;
+begin;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000ee',true);
+set local role authenticated;
+do $$ declare r jsonb; begin
+  r := public.redeem_coupon('LATER');
+  if (r->>'ok')::boolean then raise exception 'A10 FAIL: code worked before its first day'; end if;
+  r := public.redeem_coupon('until-test');
+  if not (r->>'ok')::boolean or (r->>'unlocked_until')::timestamptz <> '2099-01-01T00:00:00Z'::timestamptz then raise exception 'A10 FAIL: until %', r; end if;
+end $$;
+commit;
+do $$ begin raise notice 'A10 ok: one/many codes, until-a-date, first day, search, redeem'; end $$;
+
 do $$ begin raise notice 'ALL ADMIN TESTS PASSED'; end $$;

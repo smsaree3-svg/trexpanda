@@ -13,10 +13,10 @@
 <!-- Trexpanda admin console. Sign-in only; every admin needs two-step sign-in.
      The page holds no secrets: the database and the admin-actions function decide
      what each account can see and do. -->
-<header class="top">
+<header class="top"><div class="bar">
   <a class="brand" href="/admin/"><img src="/icon.png" alt="">Trexpanda <span>admin</span></a>
   <div class="who"><span id="who"></span><button class="btn small" id="signout" hidden>Sign out</button></div>
-</header>
+</div></header>
 
 <!-- sign in -->
 <main id="auth" class="auth">
@@ -29,6 +29,17 @@
       <div class="actions"><button class="btn primary" type="submit">Sign in</button><button class="btn link" type="button" id="b-forgot">Forgot password?</button></div>
     </form>
     <p class="msg" id="m-signin"></p>
+  </section>
+
+  <section class="card narrow" id="s-reset" hidden>
+    <h1>Reset password</h1>
+    <p class="help">We emailed a 6-digit code to <b id="reset-email"></b>. It works for one hour.</p>
+    <form id="f-reset">
+      <label for="in-reset-code">Code from the email</label><input id="in-reset-code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required>
+      <label for="in-reset-pass">New password</label><input id="in-reset-pass" type="password" autocomplete="new-password" minlength="8" required>
+      <div class="actions"><button class="btn primary" type="submit">Set new password</button><button class="btn" type="button" id="b-reset-back">Back</button></div>
+    </form>
+    <p class="msg" id="m-reset"></p>
   </section>
 
   <section class="card narrow" id="s-code" hidden>

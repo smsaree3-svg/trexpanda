@@ -327,7 +327,8 @@ var TrexEmails = (function () {
       'reset-password': { subject: 'Reset your Trexpanda password', html: t('Reset your password', [
         { p: 'Someone asked to reset the password for your Trexpanda account.' },
         { button: 'Choose a new password', url: '{{ .SiteURL }}/reset-password/?token_hash={{ .TokenHash }}&type=recovery' },
-        { small: 'Didn\'t ask? You can ignore this email. Your password stays the same.' }, never]) },
+        { p: 'Or, if a page asks for a code, enter this one:' }, { code: '{{ .Token }}' },
+        { small: 'The link and the code work for one hour. Didn\'t ask? You can ignore this email. Your password stays the same.' }, never]) },
       'change-email': { subject: 'Confirm your new Trexpanda email', html: t('Confirm your email change', [
         { p: 'Confirm that you want to change your Trexpanda account email from <b>{{ .Email }}</b> to <b>{{ .NewEmail }}</b>.' },
         { button: 'Confirm the change', url: '{{ .ConfirmationURL }}' },

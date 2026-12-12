@@ -1,7 +1,7 @@
 -- ===========================================================================
 -- Trexpanda admin console + email system.
 --
--- Run AFTER billing.sql and 20261129_support_center.sql. Safe to re-run.
+-- Run AFTER billing.sql (the Dec 2026 version: re-run it first) and 20261129_support_center.sql. Safe to re-run.
 -- Applied by hand in the SQL editor, like every migration here.
 --
 -- What it adds
@@ -817,11 +817,71 @@ begin
     update public.coupons set
       max_redemptions = case when p ? 'max_redemptions' then nullif(p->>'max_redemptions', '')::integer else max_redemptions end,
       expires_at = case when p ? 'expires_at' then nullif(p->>'expires_at', '')::timestamptz else expires_at end,
-      batch = case when p ? 'batch' then left(nullif(btrim(p->>'batch'), ''), 80) else batch end
+      batch = case when p ? 'batch' then left(nullif(btrim(p->>'batch'), ''), 80) else batch end,
+      note = case when p ? 'note' then left(nullif(btrim(p->>'note'), ''), 300) else note end
     where code = v_code;
   else raise exception 'Unknown action' using errcode = '22023'; end if;
   perform public.admin_log('coupon_' || p_action, null, jsonb_build_object('code', v_code));
   return jsonb_build_object('ok', true);
+end $$;
+
+-- One code or many. p: {mode:'one'|'many', code, prefix, count, kind:'days'|'until'|'lifetime',
+-- days, until, max_redemptions, starts_at, expires_at, note}. Needs billing.sql (Dec 2026) columns.
+create or replace function public.admin_coupon_create(p jsonb)
+  returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  v_uid uuid; v_kind text := coalesce(p->>'kind', 'days'); v_many boolean := p->>'mode' = 'many';
+  v_n integer := case when p->>'mode' = 'many' then coalesce(nullif(p->>'count', '')::integer, 0) else 1 end;
+  v_days integer := nullif(p->>'days', '')::integer; v_until timestamptz := nullif(p->>'until', '')::timestamptz;
+  v_max integer := nullif(p->>'max_redemptions', '')::integer;
+  v_starts timestamptz := nullif(p->>'starts_at', '')::timestamptz; v_exp timestamptz := nullif(p->>'expires_at', '')::timestamptz;
+  v_note text := left(nullif(btrim(coalesce(p->>'note', '')), ''), 300);
+  v_prefix text := upper(regexp_replace(coalesce(p->>'prefix', ''), '[^A-Za-z0-9]', '', 'g'));
+  v_code text; v_codes text[] := '{}'; i integer; tries integer;
+begin
+  v_uid := public.admin_require();
+  if v_kind not in ('days','until','lifetime') then raise exception 'Pick what the code gives' using errcode = '22023'; end if;
+  if v_kind = 'days' and (v_days is null or v_days < 1 or v_days > 3650) then raise exception 'Days must be 1 to 3650' using errcode = '22023'; end if;
+  if v_kind = 'until' and (v_until is null or v_until <= now()) then raise exception 'Pick an end date in the future' using errcode = '22023'; end if;
+  if v_n < 1 or v_n > 500 then raise exception 'Make 1 to 500 codes at a time' using errcode = '22023'; end if;
+  if v_exp is not null and v_starts is not null and v_exp < v_starts then raise exception 'The last day is before the first day' using errcode = '22023'; end if;
+  if v_many then v_max := 1; end if;   -- each bulk code works once
+  for i in 1..v_n loop
+    tries := 0;
+    loop
+      if v_many then
+        v_code := case when v_prefix <> '' then v_prefix || '-' else '' end || public._gen_code(4) || '-' || public._gen_code(4);
+      else
+        v_code := upper(btrim(coalesce(nullif(p->>'code', ''), public._gen_code(10))));
+        if v_code !~ '^[A-Z0-9_-]{3,40}$' then raise exception 'Code: 3 to 40 letters, numbers, - or _' using errcode = '22023'; end if;
+      end if;
+      begin
+        insert into public.coupons(code, kind, days, until_at, max_redemptions, starts_at, expires_at, note, batch, created_by)
+        values (v_code, v_kind, case when v_kind = 'days' then v_days end, case when v_kind = 'until' then v_until end,
+                v_max, v_starts, v_exp, v_note, case when v_many then coalesce(v_note, 'bulk') end, v_uid);
+        v_codes := array_append(v_codes, v_code);
+        exit;
+      exception when unique_violation then
+        if not v_many then raise exception 'That code already exists' using errcode = '23505'; end if;
+        tries := tries + 1;
+        if tries > 5 then raise exception 'Could not make a unique code'; end if;
+      end;
+    end loop;
+  end loop;
+  perform public.admin_log('coupon_created', null, jsonb_build_object('count', v_n, 'kind', v_kind, 'first', v_codes[1]));
+  return jsonb_build_object('ok', true, 'codes', to_jsonb(v_codes));
+end $$;
+
+create or replace function public.admin_coupons(p_search text default null)
+  returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare q text := nullif(btrim(coalesce(p_search, '')), '');
+begin
+  perform public.admin_require();
+  return coalesce((select jsonb_agg(jsonb_build_object('code', c.code, 'kind', c.kind, 'days', c.days, 'until_at', c.until_at,
+      'max_redemptions', c.max_redemptions, 'times_redeemed', c.times_redeemed, 'starts_at', c.starts_at, 'expires_at', c.expires_at,
+      'note', coalesce(c.note, c.batch), 'active', c.active, 'created_at', c.created_at) order by c.created_at desc)
+    from public.coupons c
+    where q is null or c.code ilike '%' || q || '%' or coalesce(c.note, c.batch, '') ilike '%' || q || '%'), '[]'::jsonb);
 end $$;
 
 -- =========================================================================
@@ -1196,6 +1256,7 @@ begin
     'public.admin_account_note(uuid,text,boolean)', 'public.admin_note_update(bigint,text)',
     'public.admin_account_plan(uuid,text,integer,timestamptz,text)', 'public.admin_account_emails(uuid,jsonb)',
     'public.admin_activity_list(integer)', 'public.admin_coupon_update(text,text,jsonb)',
+    'public.admin_coupon_create(jsonb)', 'public.admin_coupons(text)',
     'public.desk_counts()', 'public.desk_list(text,text,integer)', 'public.desk_ticket(text)',
     'public.desk_update(text,jsonb)', 'public.desk_reply(text,text,boolean,text)', 'public.desk_bulk(text[],jsonb)',
     'public.admin_errors(integer)', 'public.admin_errors_clear()',
