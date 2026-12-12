@@ -225,6 +225,24 @@ test('Google sign-in: a port held by something else gives a plain message, not a
   other.close();
 });
 
+test('Google sign-in: the browser gets a branded page and the code leaves the address bar', async () => {
+  const http = require('http');
+  const { loopbackOAuth } = require('../src/cloud/oauth');
+  const port = 19300 + Math.floor(Math.random() * 500);
+  const client = { auth: {
+    signInWithOAuth: async () => ({ data: { url: 'https://example.test/auth' }, error: null }),
+    exchangeCodeForSession: async () => ({ data: { session: {} }, error: null }) } };
+  const p = loopbackOAuth({ client, provider: 'google', port, openExternal: () => {} });
+  await new Promise((r) => setTimeout(r, 50));
+  const html = await new Promise((resolve, reject) => http.get({ host: 'localhost', port, path: '/callback?code=abc123secret' }, (res) => {
+    let b = ''; res.on('data', (d) => { b += d; }); res.on('end', () => resolve(b));
+  }).on('error', reject));
+  await p;
+  assert(/history\.replaceState\(null,'','\/signed-in'\)/.test(html), 'address is cleaned');
+  assert(!html.includes('abc123secret'), 'code is not echoed');
+  assert(html.includes('re signed in') && html.includes('data:image/png;base64,'), 'branded with the logo');
+});
+
 test('CloudService: cancelGoogleSignIn ends a waiting sign-in quietly; a second click replaces the first', async () => {
   const svc = service(fake());
   let waits = 0;

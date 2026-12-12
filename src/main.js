@@ -1346,7 +1346,10 @@ function registerIpc() {
         return { ok: true, data: await cloudLocal[method](...callArgs) };
       }
       if (cloudMethodAllowed(method)) {
-        return { ok: true, data: await cloud[method](...callArgs) };
+        const data = await cloud[method](...callArgs);
+        // After Google sign-in in the browser, bring the app back to the front.
+        if (method === 'signInWithGoogle' && data && data.ok) createWindow();
+        return { ok: true, data };
       }
       return { ok: false, error: 'Unknown cloud method: ' + method };
     } catch (err) {
