@@ -18,7 +18,7 @@ ok('Apps Script templates are identical to the console\'s');
 // 2. The sign-in templates in git are up to date.
 const { files, dir } = require('../scripts/build-auth-templates.js');
 for (const [name, body] of Object.entries(files())) {
-  assert.strictEqual(fs.readFileSync(path.join(dir, name), 'utf8'), body, name + ' is out of date: run node scripts/build-auth-templates.js');
+  assert.strictEqual(fs.readFileSync(path.join(dir, name), 'utf8').replace(/\r\n/g, '\n'), body, name + ' is out of date: run node scripts/build-auth-templates.js');
 }
 const auth = T.authTemplates();
 assert(auth['reset-password'].html.includes('{{ .SiteURL }}/reset-password/?token_hash={{ .TokenHash }}&amp;type=recovery'), 'reset link must keep the token-hash flow');

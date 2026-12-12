@@ -9,7 +9,7 @@ const path = require('path');
 const dir = path.join(__dirname, '../supabase/functions/admin-actions');
 
 function inlined() {
-  const src = fs.readFileSync(path.join(dir, 'rules.mjs'), 'utf8');
+  const src = fs.readFileSync(path.join(dir, 'rules.mjs'), 'utf8').replace(/\r\n/g, '\n');
   return src
     .split('\n').filter((l) => !/^\/\/ (Pure access rules|imports, so the|Node tests)/.test(l)).join('\n')
     .replace(/^export (function|const)/gm, '$1')
