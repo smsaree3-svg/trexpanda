@@ -86,4 +86,12 @@ test('update check compares versions correctly', () => {
   assert.strictEqual(isNewerVersion('0.3.25', '0.3.26'), false);
 });
 
+test('red is only for errors: plan reminders are info/warn; no "sync error" without a team source', () => {
+  assert(!/default:\s*return \{ text: 'Sign in to start trial', cls: 'bad' \}/.test(renderer));
+  assert(renderer.includes("banner.className = 'banner info'"));
+  assert(index.includes('.banner.info'));
+  assert(!main.includes("stats.lastSyncError = 'No team source configured.'"));
+  assert(renderer.includes("if (!(state.settings && state.settings.teamSource))"));
+});
+
 console.log(`\ndesign: ${passed} passed`);

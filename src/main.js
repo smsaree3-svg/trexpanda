@@ -531,9 +531,10 @@ function copyFileToClipboard(filePath) {
 async function syncNow() {
   const settings = store.getSettings();
   if (!settings.teamSource) {
-    stats.lastSyncError = 'No team source configured.';
+    // Not an error: most people never set a team source. Nothing to sync.
+    stats.lastSyncError = null;
     pushState();
-    return { ok: false, error: stats.lastSyncError };
+    return { ok: true, skipped: true };
   }
   try {
     const { snippets, fetchedAt } = await fetchTeamLibrary(settings.teamSource);

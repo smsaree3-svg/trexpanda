@@ -173,6 +173,8 @@
     background: var(--danger-weak); border: 1px solid var(--danger-line); color: var(--danger-ink);
     display: flex; flex-direction: column; gap: 4px; box-shadow: var(--sh-sm); }
   .banner.warn { background: var(--warn-weak); border-color: var(--warn-line); color: var(--warn); }
+  .banner.info { background: var(--accent-weak); border-color: var(--accent-line); color: var(--text); }
+  .banner.info a { color: var(--accent); }
   .banner a { color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
   .banner .btn.small, .banner button { margin-top: 6px; align-self: flex-start; }
 
@@ -368,6 +370,8 @@
   .plan-badge { font-size: 11px; color: var(--muted); }
   .plan-badge.ok { color: var(--teal); }
   .plan-badge.bad { color: var(--danger); }
+  .plan-badge.warn { color: var(--warn); }
+  .plan-badge.info { color: var(--accent); }
   .sb-foot #btn-upgrade-top { align-self: stretch; }
 
   /* ---------------- page header ---------------- */
@@ -683,7 +687,7 @@
           <span id="sync-status" class="pill"></span>
           <span class="spacer"></span>
         </div>
-        <div class="table-wrap">
+        <div class="table-wrap" id="team-table">
           <table>
             <thead><tr><th>Trigger</th><th>Expands to</th><th>Label</th></tr></thead>
             <tbody id="team-rows"></tbody>
