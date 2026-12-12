@@ -2,7 +2,7 @@
  * Trexpanda email templates: one shared "card" look for every email.
  *
  * The SAME file runs in three places (test/emails.test.js keeps the copies identical):
- *   docs/admin/email-templates.js           previews in the admin console
+ *   docs/console-07661f9816/email-templates.js           previews in the admin console
  *   automation/apps-script/Templates.js     the sender (Google Apps Script)
  *   Node (tests, scripts/preview-emails.js and scripts/build-auth-templates.js)
  *
@@ -288,7 +288,7 @@ var TrexEmails = (function () {
       blocks: [
         { box: esc(p.title) },
         { p: 'Came in by: <b>' + esc(p.channel || 'app') + '</b>' + (p.platform ? ' · ' + esc(p.platform) : '') + (p.app_version ? ' · version ' + esc(p.app_version) : '') },
-        { button: 'Open in the admin console', url: SITE + '/admin/#support/' + encodeURIComponent(p.ref) },
+        { button: 'Open in the admin console', url: SITE + '/console-07661f9816/#support/' + encodeURIComponent(p.ref) },
       ],
     };
   };

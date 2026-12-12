@@ -4,7 +4,7 @@
 // can open them in a browser. Usage: node scripts/preview-emails.js [folder]
 const fs = require('fs');
 const path = require('path');
-const T = require('../docs/admin/email-templates.js');
+const T = require('../docs/console-07661f9816/email-templates.js');
 const out = path.resolve(process.argv[2] || 'email-previews');
 fs.mkdirSync(out, { recursive: true });
 let index = '<!DOCTYPE html><meta charset="utf-8"><title>Trexpanda emails</title><body style="font-family:Segoe UI,Arial;padding:20px"><h1>Trexpanda emails</h1><ol>';

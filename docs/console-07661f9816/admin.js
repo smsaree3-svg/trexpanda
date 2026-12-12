@@ -1,6 +1,6 @@
 'use strict';
 /*
- * Trexpanda admin console (trexpanda.com/admin/).
+ * Trexpanda admin console (trexpanda.com/console-07661f9816/).
  * No third-party scripts. The session lives in this tab only (sessionStorage).
  * The publishable key is the same public key every app ships. What an account can
  * see and do is decided by the database (admin_* / desk_* functions, two-step required)

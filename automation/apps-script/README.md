@@ -32,4 +32,4 @@ otherwise no-reply@, so blocking newsletters never blocks account mail.
 Before step 5 nothing is sent. Emails the database queued in the meantime are sent on the first run; to start clean,
 mark old ones cancelled in the SQL editor: `update email_queue set status='cancelled' where status='queued';`
 
-`Templates.js` must stay identical to `docs/admin/email-templates.js` (the test suite checks this).
+`Templates.js` must stay identical to `docs/console-07661f9816/email-templates.js` (the test suite checks this).

@@ -1,18 +1,18 @@
 'use strict';
 
-// Trexpanda emails (docs/admin/email-templates.js) and the copies that must match it.
+// Trexpanda emails (docs/console-07661f9816/email-templates.js) and the copies that must match it.
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const root = path.join(__dirname, '..');
-const T = require('../docs/admin/email-templates.js');
+const T = require('../docs/console-07661f9816/email-templates.js');
 let n = 0;
 function ok(name) { n++; console.log('  ok  ' + name); }
 
 // 1. The sender runs exactly the templates the console previews.
 assert.strictEqual(fs.readFileSync(path.join(root, 'automation/apps-script/Templates.js'), 'utf8'),
-  fs.readFileSync(path.join(root, 'docs/admin/email-templates.js'), 'utf8'),
-  'automation/apps-script/Templates.js must be a copy of docs/admin/email-templates.js');
+  fs.readFileSync(path.join(root, 'docs/console-07661f9816/email-templates.js'), 'utf8'),
+  'automation/apps-script/Templates.js must be a copy of docs/console-07661f9816/email-templates.js');
 ok('Apps Script templates are identical to the console\'s');
 
 // 2. The sign-in templates in git are up to date.

@@ -1,6 +1,6 @@
 'use strict';
 
-// The web admin console (docs/admin/) and the "choose your emails" page (docs/emails/).
+// The web admin console (docs/console-07661f9816/) and the "choose your emails" page (docs/emails/).
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -10,9 +10,9 @@ const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 let n = 0;
 function ok(name) { n++; console.log('  ok  ' + name); }
 
-const js = read('docs/admin/admin.js'), html = read('docs/admin/index.html');
+const js = read('docs/console-07661f9816/admin.js'), html = read('docs/console-07661f9816/index.html');
 const ejs = read('docs/emails/emails.js'), ehtml = read('docs/emails/index.html');
-for (const [name, src] of [['admin.js', js], ['emails.js', ejs], ['email-templates.js', read('docs/admin/email-templates.js')]]) {
+for (const [name, src] of [['admin.js', js], ['emails.js', ejs], ['email-templates.js', read('docs/console-07661f9816/email-templates.js')]]) {
   new vm.Script(src, { filename: name });
 }
 ok('scripts parse');
@@ -63,3 +63,15 @@ assert(/sessionStorage/.test(js) && !/localStorage/.test(js), 'the admin session
 ok('no secrets or third-party scripts, not indexed, tab-only session');
 
 console.log('admin page: ' + n + ' passed');
+
+// The console has no guessable address: no docs/admin, and no public page links to it.
+{
+  const consoleDir = path.basename(path.dirname(path.join(root, 'docs/console-07661f9816/index.html')));
+  assert(!fs.existsSync(path.join(root, 'docs/admin')), 'docs/admin must not exist (console lives at an unlisted address)');
+  const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? (e.name === consoleDir ? [] : walk(path.join(d, e.name))) : [path.join(d, e.name)]);
+  for (const f of walk(path.join(root, 'docs')).filter((f) => /\.(html|js|xml|txt)$/.test(f))) {
+    assert(!fs.readFileSync(f, 'utf8').includes(consoleDir), path.relative(root, f) + ' links to the admin console');
+  }
+  console.log('  ok  console address is unlisted');
+}
+

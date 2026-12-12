@@ -14,7 +14,7 @@ Maintainer: **Harshil Bansal** (took over from the owner, Amit Roda, Dec 2026). 
 | iPhone + keyboard extension | `ios/` | SwiftUI, XcodeGen `ios/project.yml` (`MARKETING_VERSION`) |
 | Website (live at trexpanda.com) | `docs/` | Static, served from `main` automatically. `docs/support/` is the web support page for phone users |
 | Database + backend | `supabase/` | Supabase project `yiltfbpjubflwdajzrhe`: `schema.sql`, `billing.sql`, `migrations/`, Edge Functions in `functions/`. Applied by hand (SQL editor / CLI), never automatically |
-| Admin console (web) + emails | `docs/admin/`, `docs/emails/`, `automation/apps-script/`, `supabase/functions/admin-actions/` | Read `ADMIN.md`. Every admin needs two-step sign-in |
+| Admin console (web) + emails | `docs/console-07661f9816/`, `docs/emails/`, `automation/apps-script/`, `supabase/functions/admin-actions/` | Read `ADMIN.md`. Every admin needs two-step sign-in |
 | Support center + Claude Code hand-off | `support/`, `.github/workflows/support-sync.yml` | Read `support/README.md` before touching tickets |
 | Tests | `test/*.test.js`, `supabase/tests/` | `npm test` (no install needed). DB tests: `bash supabase/tests/run.sh` with Postgres 16 |
 | Setup docs | `CLOUD_SETUP.md`, `BILLING.md`, `SIGNING.md`, `store/` | Stripe billing, signing, store listings |
