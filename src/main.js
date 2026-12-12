@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, Tray, Menu, ipcMain, clipboard, nativeImage, shell, dialog, screen, Notification, systemPreferences } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, globalShortcut, clipboard, nativeImage, shell, dialog, screen, Notification, systemPreferences } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -10,6 +10,7 @@ const { Expander } = require('./expander');
 const { Store, mergeSnippetsForSync, combineUsage, safeFileName, genSnippetId, addsNewSnippets } = require('./store');
 const { charFor, isShortcutChord, K, CAPS_LOCK } = require('./keymap');
 const inject = require('./inject');
+const { SuggestNav, isNavKey, NAV_ACCELERATORS } = require('./suggest-nav');
 const { fetchTeamLibrary, writeTeamLibrary } = require('./sync');
 const { CloudService } = require('./cloud');
 const entitlements = require('./entitlements');
@@ -27,6 +28,8 @@ try { ({ uIOhook } = require('uiohook-napi')); } catch (err) { uiohookError = er
 
 let store, expander, tray, win;
 let suggestWin = null; // live autocomplete popup
+const suggestNav = new SuggestNav(); // highlighted row in the popup
+let navKeysActive = false; // Up/Down/Enter/Tab/Esc are routed to the popup
 let fillWin = null;    // fill-in fields prompt (modal-ish, focusable)
 let fillResolve = null; // resolver for the in-flight fill prompt, if any
 let cloud = null;
@@ -309,6 +312,11 @@ async function onKeyDown(e) {
   // deletes a word...). Feeding them to the engine let shortcuts "type" a
   // trigger and fire an expansion; treat them as a context break instead.
   if (isShortcutChord(e)) { expander.reset(); hideSuggest(); return; }
+
+  // While the popup is open, Up/Down/Enter/Tab/Esc belong to it: the global
+  // shortcuts registered in registerNavKeys() handle them (and stop them from
+  // reaching the app). Don't treat them as a context break here.
+  if (navKeysActive && isNavKey(e.keycode, shiftDown)) return;
 
   // Keys that break/adjust the typing context.
   if (e.keycode === K.Backspace) { expander.onBackspace(); refreshSuggestions(settings); return; }
@@ -642,7 +650,9 @@ function scheduleSync() {
 // ---------------------------------------------------------------------------
 
 // Fixed metrics — kept in sync with src/renderer/suggest.html.
-const SUGGEST = { width: 440, rowH: 50, headH: 32, pad: 10, maxItems: 6 };
+// maxRows rows are visible at once; up to maxItems matches can be scrolled through
+// with the arrow keys.
+const SUGGEST = { width: 440, rowH: 50, headH: 32, footH: 26, pad: 10, maxRows: 6, maxItems: 50 };
 
 function createSuggestWindow() {
   if (suggestWin && !suggestWin.isDestroyed()) return suggestWin;
@@ -678,7 +688,7 @@ function createSuggestWindow() {
 /** Place the popup near the mouse cursor, flipping/clamping to stay on-screen. */
 function positionSuggest(count) {
   const w = SUGGEST.width;
-  const h = SUGGEST.headH + Math.min(count, SUGGEST.maxItems) * SUGGEST.rowH + SUGGEST.pad;
+  const h = SUGGEST.headH + Math.min(count, SUGGEST.maxRows) * SUGGEST.rowH + SUGGEST.footH + SUGGEST.pad;
   let pt;
   try { pt = screen.getCursorScreenPoint(); } catch (_) { pt = { x: 300, y: 300 }; }
   const area = screen.getDisplayNearestPoint(pt).workArea;
@@ -694,12 +704,59 @@ function positionSuggest(count) {
 function showSuggest(sugg) {
   createSuggestWindow();
   positionSuggest(sugg.items.length);
-  suggestWin.webContents.send('suggest-data', sugg);
+  const active = suggestNav.set(sugg.token, sugg.items);
+  registerNavKeys();
+  suggestWin.webContents.send('suggest-data', Object.assign({}, sugg, { active, keyboard: navKeysActive }));
   if (!suggestWin.isVisible()) suggestWin.showInactive(); // show WITHOUT focusing
 }
 
 function hideSuggest() {
+  unregisterNavKeys();
+  suggestNav.clear();
   if (suggestWin && !suggestWin.isDestroyed() && suggestWin.isVisible()) suggestWin.hide();
+}
+
+function sendActive() {
+  if (suggestWin && !suggestWin.isDestroyed()) suggestWin.webContents.send('suggest-active', suggestNav.index);
+}
+
+/**
+ * Take over Up/Down/Enter/Tab/Esc while the popup is open, so the user can pick
+ * a snippet from the keyboard (type "/new", arrow to "/newnan", press Enter).
+ * The popup never takes focus, so these are global shortcuts: the OS hands the
+ * key to us instead of the app being typed in. If any key can't be registered
+ * (another app holds it), keyboard picking is skipped and clicking still works.
+ */
+function registerNavKeys() {
+  if (navKeysActive) return;
+  const bindings = [
+    [NAV_ACCELERATORS.up, () => { suggestNav.move(-1); sendActive(); }],
+    [NAV_ACCELERATORS.down, () => { suggestNav.move(1); sendActive(); }],
+    [NAV_ACCELERATORS.close, () => { expander.reset(); hideSuggest(); }],
+    ...NAV_ACCELERATORS.pick.map((acc) => [acc, () => {
+      const it = suggestNav.current();
+      if (it) insertSuggestion(it.trigger); else hideSuggest();
+    }]),
+  ];
+  const done = [];
+  try {
+    for (const [acc, fn] of bindings) {
+      if (!globalShortcut.register(acc, fn)) throw new Error('Could not register ' + acc);
+      done.push(acc);
+    }
+    navKeysActive = true;
+  } catch (err) {
+    for (const acc of done) { try { globalShortcut.unregister(acc); } catch (_) {} }
+    navKeysActive = false;
+    console.warn('Suggestion keyboard navigation unavailable:', err && err.message);
+  }
+}
+
+function unregisterNavKeys() {
+  if (!navKeysActive) return;
+  navKeysActive = false;
+  const accs = [NAV_ACCELERATORS.up, NAV_ACCELERATORS.down, NAV_ACCELERATORS.close, ...NAV_ACCELERATORS.pick];
+  for (const acc of accs) { try { globalShortcut.unregister(acc); } catch (_) {} }
 }
 
 /** Only pop up for a token that begins a trigger and reads like one. */
@@ -1207,6 +1264,7 @@ function registerIpc() {
   // Live autocomplete popup: renderer tells us which suggestion was clicked.
   ipcMain.on('suggest-pick', (_e, trigger) => { insertSuggestion(trigger); });
   ipcMain.on('suggest-dismiss', () => { expander.reset(); hideSuggest(); });
+  ipcMain.on('suggest-hover', (_e, i) => { suggestNav.select(i); });
 
   // Fill-in fields prompt: the renderer returns the filled values or cancels.
   ipcMain.on('fill-submit', (_e, values) => { if (fillResolve) fillResolve(values || {}); });
@@ -1297,5 +1355,5 @@ if (!gotLock) {
   });
 
   app.on('activate', () => createWindow());
-  app.on('before-quit', () => { stopHook(); monitor.flush(); });
+  app.on('before-quit', () => { unregisterNavKeys(); stopHook(); monitor.flush(); });
 }

@@ -3,8 +3,9 @@
 <head>
 <meta charset="UTF-8" />
 <style>
-  /* Fixed metrics — must match positionSuggest() in main.js:
-     header 32px, each row 50px, card vertical padding 10px. */
+  /* Fixed metrics — must match SUGGEST / positionSuggest() in main.js:
+     header 32px, each row 50px (6 visible, the rest scroll), footer 26px,
+     card vertical padding 10px. */
   :root {
     --bg: #171d2b; --bg2: #1e2637; --line: #2a3346; --text: #e6ebf5;
     --muted: #8a94a8; --accent: #5b8cff; --accent2: #3ad29f;
@@ -28,13 +29,15 @@
     font-family: ui-monospace, Menlo, Consolas, monospace; }
   .head .spacer { flex: 1; }
   .head .count { color: var(--muted); }
-  .list { flex: 1; overflow: hidden; }
+  .list { flex: 1; overflow-y: auto; scrollbar-width: thin; }
+  .list::-webkit-scrollbar { width: 6px; }
+  .list::-webkit-scrollbar-thumb { background: var(--line); border-radius: 3px; }
   .row {
     height: 50px; display: flex; flex-direction: column; justify-content: center;
     gap: 2px; padding: 0 12px; cursor: pointer; border-bottom: 1px solid rgba(42,51,70,.5);
   }
   .row:last-child { border-bottom: none; }
-  .row:hover, .row.active { background: var(--bg2); }
+  .row.active { background: var(--bg2); box-shadow: inset 3px 0 0 var(--accent); }
   .row .top { display: flex; align-items: center; gap: 8px; }
   .row .trigger {
     font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px;
@@ -47,6 +50,11 @@
     color: var(--muted); font-size: 12px; white-space: nowrap;
     overflow: hidden; text-overflow: ellipsis; }
   .row .preview.empty { font-style: italic; opacity: .8; }
+  .foot {
+    height: 26px; flex: none; display: flex; align-items: center; gap: 12px;
+    padding: 0 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; }
+  .foot kbd { font-family: inherit; font-size: 10px; color: var(--text);
+    border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; margin-right: 3px; }
 </style>
 </head>
 <body>
@@ -59,21 +67,40 @@
     <span class="count" id="count"></span>
   </div>
   <div class="list" id="list"></div>
+  <div class="foot" id="foot"></div>
 </div>
 <script>
   const $ = (id) => document.getElementById(id);
   function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 
+  const ROW_H = 50;
+  let active = 0;
+
+  // Highlight row i and scroll it into view (6 rows are visible at a time).
+  function setActive(i) {
+    const rows = $('list').children;
+    if (!rows.length) return;
+    active = Math.max(0, Math.min(rows.length - 1, i | 0));
+    for (let r = 0; r < rows.length; r++) rows[r].classList.toggle('active', r === active);
+    const list = $('list');
+    const top = active * ROW_H;
+    if (top < list.scrollTop) list.scrollTop = top;
+    else if (top + ROW_H > list.scrollTop + list.clientHeight) list.scrollTop = top + ROW_H - list.clientHeight;
+  }
+
   function render(data) {
     const token = data.token || '';
     const items = data.items || [];
+    $('foot').innerHTML = data.keyboard
+      ? '<span><kbd>↑</kbd><kbd>↓</kbd>choose</span><span><kbd>Enter</kbd>insert</span><span><kbd>Esc</kbd>close</span>'
+      : '<span>Click a snippet to insert it</span>';
     $('tok').textContent = token;
     $('count').textContent = items.length + (items.length === 1 ? ' match' : ' matches');
     const list = $('list');
     list.innerHTML = '';
     items.forEach((it, i) => {
       const row = document.createElement('div');
-      row.className = 'row' + (i === 0 ? ' active' : '');
+      row.className = 'row';
       // Bold the part of the trigger the user has already typed.
       const t = esc(it.trigger);
       const p = esc(token);
@@ -89,6 +116,7 @@
       row.innerHTML =
         '<div class="top"><span class="trigger">' + boldTrigger + '</span>' + tag + '</div>' +
         preview;
+      row.addEventListener('mouseenter', () => { setActive(i); window.suggest.hover(i); });
       row.addEventListener('mousedown', (e) => {
         // mousedown (not click) so the pick fires before any focus juggling.
         e.preventDefault();
@@ -96,9 +124,12 @@
       });
       list.appendChild(row);
     });
+    list.scrollTop = 0;
+    setActive(data.active || 0);
   }
 
   window.suggest.onData(render);
+  window.suggest.onActive(setActive);
 </script>
 </body>
 </html>
