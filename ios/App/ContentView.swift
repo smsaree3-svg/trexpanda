@@ -1260,6 +1260,11 @@ struct AccountView: View {
                     .frame(maxWidth: .infinity, minHeight: 34)
             }
             .buttonStyle(.bordered)
+            NavigationLink {
+                EmailSignInView()
+            } label: {
+                Label("Sign in with email", systemImage: "envelope")
+            }
         } header: {
             Text("Sync across devices")
         } footer: {
@@ -1273,5 +1278,130 @@ struct AccountView: View {
             await model.deleteAccount(alsoClearDevice: clear)
             working = false
         }
+    }
+}
+
+// MARK: - Email sign-in (6-digit codes, never links)
+
+struct EmailSignInView: View {
+    enum Step { case form, code, reset }
+    @EnvironmentObject private var model: AppModel
+    @EnvironmentObject private var auth: AuthService
+    @Environment(\.dismiss) private var dismiss
+    @State private var create = false
+    @State private var step: Step = .form
+    @State private var email = ""
+    @State private var password = ""
+    @State private var code = ""
+    @State private var message: String?
+    @State private var isError = false
+    @State private var working = false
+
+    var body: some View {
+        Form {
+            switch step {
+            case .form:
+                Section {
+                    Picker("", selection: $create) {
+                        Text("Sign in").tag(false)
+                        Text("Create account").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    TextField("Email", text: $email)
+                        .textContentType(.emailAddress).keyboardType(.emailAddress)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    SecureField(create ? "Password (at least 8 characters)" : "Password", text: $password)
+                        .textContentType(create ? .newPassword : .password)
+                } footer: {
+                    Text(create ? "We'll email you a 6-digit code to confirm it's your email." : "")
+                }
+                Section {
+                    Button(create ? "Create account" : "Sign in") { Task { await submit() } }
+                        .disabled(working || !email.contains("@") || password.isEmpty)
+                    if !create {
+                        Button("Forgot password?") { Task { await forgot() } }
+                            .disabled(working || !email.contains("@"))
+                    }
+                }
+            case .code, .reset:
+                Section {
+                    TextField("6-digit code", text: $code)
+                        .keyboardType(.numberPad).textContentType(.oneTimeCode)
+                        .font(.system(.title3, design: .monospaced))
+                    if step == .reset {
+                        SecureField("New password (at least 8 characters)", text: $password)
+                            .textContentType(.newPassword)
+                    }
+                } header: {
+                    Text(step == .code ? "Confirm your email" : "Choose a new password")
+                } footer: {
+                    Text(step == .code
+                         ? "We emailed a 6-digit code to \(email). Enter it to finish. The code works for 15 minutes, once."
+                         : "If there's an account for \(email), we've emailed it a 6-digit code. The code works for 15 minutes, once.")
+                }
+                Section {
+                    Button(step == .code ? "Confirm email" : "Save and sign in") { Task { await confirm() } }
+                        .disabled(working || code.filter(\.isNumber).count != 6)
+                    Button("Send a new code") { Task { await resend() } }.disabled(working)
+                    Button("Back") { step = .form; code = ""; message = nil }
+                }
+            }
+            if let message {
+                Section { Text(message).foregroundStyle(isError ? Color.red : Color.secondary) }
+            }
+        }
+        .navigationTitle(create ? "Create account" : "Sign in with email")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func show(_ text: String, error: Bool) { message = text; isError = error }
+
+    private func submit() async {
+        working = true; defer { working = false }
+        let e = email.trimmingCharacters(in: .whitespaces)
+        do {
+            if create {
+                if try await auth.signUpWithEmail(email: e, password: password) {
+                    step = .code; message = nil
+                } else { await finish() }
+            } else {
+                if try await auth.signInWithEmail(email: e, password: password) { await finish() }
+                else { step = .code; show("Your email isn't confirmed yet. We sent a new code.", error: false) }
+            }
+        } catch { show(error.localizedDescription, error: true) }
+    }
+
+    private func forgot() async {
+        working = true; defer { working = false }
+        await auth.requestPasswordReset(email: email.trimmingCharacters(in: .whitespaces))
+        password = ""; code = ""; message = nil
+        step = .reset
+    }
+
+    private func confirm() async {
+        working = true; defer { working = false }
+        let e = email.trimmingCharacters(in: .whitespaces)
+        do {
+            if step == .code { try await auth.verifySignupCode(email: e, code: code) }
+            else { try await auth.resetPassword(email: e, code: code, newPassword: password) }
+            await finish()
+        } catch { show(error.localizedDescription, error: true) }
+    }
+
+    private func resend() async {
+        working = true; defer { working = false }
+        let e = email.trimmingCharacters(in: .whitespaces)
+        if step == .code {
+            do { try await auth.resendSignupCode(email: e); show("We sent a new code to \(e).", error: false) }
+            catch { show(error.localizedDescription, error: true) }
+        } else {
+            await auth.requestPasswordReset(email: e)
+            show("If there's an account for \(e), a new code is on its way.", error: false)
+        }
+    }
+
+    private func finish() async {
+        await model.didSignInWithEmail()
+        dismiss()
     }
 }

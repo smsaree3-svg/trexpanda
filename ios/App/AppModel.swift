@@ -187,6 +187,11 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Called after an email sign-in (sign-up code, password, or reset code) succeeds.
+    func didSignInWithEmail() async {
+        await sync()
+    }
+
     func signOut() {
         auth.signOut()
         status = nil

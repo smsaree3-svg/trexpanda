@@ -177,7 +177,7 @@ class MainActivity : AppCompatActivity() {
                 toast("Connect to the Trexpanda cloud first.")
                 showCloudSettingsDialog()
             } else {
-                auth.startGoogleSignIn()
+                showSignInChoice()
             }
         }
         cloudSettingsButton.setOnClickListener { showCloudSettingsDialog() }
@@ -332,6 +332,148 @@ class MainActivity : AppCompatActivity() {
                     if (ok) { runSync(manual = true); realtime.start() }
                 }
             }.start()
+        }
+    }
+
+    // ---- sign in: Google, or email with a 6-digit code ------------------------
+
+    private fun showSignInChoice() {
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Sign in to Trexpanda")
+            .setItems(arrayOf("Continue with Google", "Sign in with email", "Create an account with email")) { _, which ->
+                when (which) {
+                    0 -> auth.startGoogleSignIn()
+                    1 -> showEmailDialog(create = false)
+                    else -> showEmailDialog(create = true)
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun formBox(): LinearLayout {
+        val pad = (20 * resources.displayMetrics.density).toInt()
+        return LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad / 2, pad, 0) }
+    }
+
+    private fun field(hintText: String, type: Int): EditText = EditText(this).apply {
+        hint = hintText; inputType = type; setSingleLine()
+    }
+
+    private fun note(text: String): TextView = TextView(this).apply {
+        this.text = text; setPadding(0, 0, 0, (8 * resources.displayMetrics.density).toInt())
+    }
+
+    /** Run [work] off the main thread, then [done] on it. */
+    private fun <T> background(work: () -> T, done: (Result<T>) -> Unit) {
+        Thread {
+            val r = try { Result.success(work()) } catch (e: Exception) { Result.failure(e) }
+            runOnUiThread { done(r) }
+        }.start()
+    }
+
+    private fun showEmailDialog(create: Boolean, prefill: String = "") {
+        val box = formBox()
+        val email = field("Email", android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
+        email.setText(prefill)
+        val password = field(if (create) "Password (at least 8 characters)" else "Password",
+            android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        if (create) box.addView(note("We'll email you a 6-digit code to confirm it's your email."))
+        box.addView(email); box.addView(password)
+        val builder = MaterialAlertDialogBuilder(this)
+            .setTitle(if (create) "Create your account" else "Sign in with email")
+            .setView(box)
+            .setPositiveButton(if (create) "Create account" else "Sign in", null)
+            .setNegativeButton("Cancel", null)
+        if (!create) builder.setNeutralButton("Forgot password?", null)
+        val dialog = builder.show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val e = email.text.toString().trim(); val p = password.text.toString()
+            if (!e.contains("@") || p.isEmpty()) { toast("Enter your email and password."); return@setOnClickListener }
+            it.isEnabled = false
+            background({ if (create) auth.signUpWithEmail(e, p) else auth.signInWithEmail(e, p) }) { r ->
+                it.isEnabled = true
+                val res = r.getOrElse { AuthManager.EmailResult.Error("Couldn't reach Trexpanda. Check your connection and try again.") }
+                when (res) {
+                    is AuthManager.EmailResult.SignedIn -> { dialog.dismiss(); onSignedIn() }
+                    is AuthManager.EmailResult.NeedsCode -> { dialog.dismiss(); showCodeDialog(e, notConfirmed = !create) }
+                    is AuthManager.EmailResult.Error -> toast(res.message)
+                }
+            }
+        }
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener {
+            val e = email.text.toString().trim()
+            if (!e.contains("@")) { toast("Enter your email first."); return@setOnClickListener }
+            dialog.dismiss()
+            background({ auth.requestPasswordReset(e) }) { showResetDialog(e) }
+        }
+    }
+
+    /** Sign-up step 2: the 6-digit code from the email (15 minutes, once). */
+    private fun showCodeDialog(email: String, notConfirmed: Boolean = false) {
+        val box = formBox()
+        box.addView(note((if (notConfirmed) "Your email isn't confirmed yet. " else "") +
+            "We emailed a 6-digit code to $email. Enter it to finish. The code works for 15 minutes, once."))
+        val code = field("6-digit code", android.text.InputType.TYPE_CLASS_NUMBER)
+        box.addView(code)
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle("Confirm your email")
+            .setView(box)
+            .setPositiveButton("Confirm", null)
+            .setNeutralButton("Send a new code", null)
+            .setNegativeButton("Cancel", null)
+            .show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            it.isEnabled = false
+            background({ auth.verifySignupCode(email, code.text.toString()) }) { r ->
+                it.isEnabled = true
+                when (val res = r.getOrElse { AuthManager.EmailResult.Error("Couldn't reach Trexpanda. Check your connection and try again.") }) {
+                    is AuthManager.EmailResult.SignedIn -> { dialog.dismiss(); onSignedIn("Your email is confirmed. Welcome to Trexpanda!") }
+                    is AuthManager.EmailResult.Error -> toast(res.message)
+                    else -> {}
+                }
+            }
+        }
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+            background({ auth.resendSignupCode(email) }) { r -> toast(r.getOrNull() ?: "We sent a new code to $email.") }
+        }
+    }
+
+    /** Forgot password: code from the email + a new password. */
+    private fun showResetDialog(email: String) {
+        val box = formBox()
+        box.addView(note("If there's an account for $email, we've emailed it a 6-digit code. The code works for 15 minutes, once."))
+        val code = field("6-digit code", android.text.InputType.TYPE_CLASS_NUMBER)
+        val pw = field("New password (at least 8 characters)", android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        box.addView(code); box.addView(pw)
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle("Choose a new password")
+            .setView(box)
+            .setPositiveButton("Save and sign in", null)
+            .setNeutralButton("Send a new code", null)
+            .setNegativeButton("Cancel", null)
+            .show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            it.isEnabled = false
+            background({ auth.resetPasswordWithCode(email, code.text.toString(), pw.text.toString()) }) { r ->
+                it.isEnabled = true
+                when (val res = r.getOrElse { AuthManager.EmailResult.Error("Couldn't reach Trexpanda. Check your connection and try again.") }) {
+                    is AuthManager.EmailResult.SignedIn -> { dialog.dismiss(); onSignedIn("New password saved. You're signed in.") }
+                    is AuthManager.EmailResult.Error -> toast(res.message)
+                    else -> {}
+                }
+            }
+        }
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+            background({ auth.requestPasswordReset(email) }) { toast("If there's an account for $email, a new code is on its way.") }
+        }
+    }
+
+    private fun onSignedIn(message: String = "Signed in.") {
+        background({ keepLocalSnippetsPrivateToAccount() }) {
+            snack(message)
+            refresh()
+            runSync(manual = true); realtime.start()
         }
     }
 
