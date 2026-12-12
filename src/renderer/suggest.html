@@ -3,21 +3,34 @@
 <head>
 <meta charset="UTF-8" />
 <style>
+  @font-face { font-family: "Inter"; font-style: normal; font-weight: 100 900;
+    src: url("fonts/inter-latin-wght-normal.woff2") format("woff2-variations"); }
   /* Fixed metrics — must match SUGGEST / positionSuggest() in main.js:
      header 32px, each row 50px (6 visible, the rest scroll), footer 26px,
      card vertical padding 10px. */
   :root {
-    --bg: #171d2b; --bg2: #1e2637; --line: #2a3346; --text: #e6ebf5;
-    --muted: #8a94a8; --accent: #5b8cff; --accent2: #3ad29f;
+    /* Same palette as the main window: light by default, dark below. */
+    --bg: #FFFFFF; --bg2: #E8F1FF; --line: #E5E5EA; --text: #1D1D1F;
+    --muted: #6E6E73; --accent: #007AFF; --accent2: #248A3D;
+    --card: rgba(255,255,255,0.98); --tag: #EDEDF0; --tag-strong: #1D1D1F; --focus: rgba(0,122,255,.28);
+    --shadow: 0 12px 34px rgba(0,0,0,.18); --field: #FFFFFF; --field-line: #D2D2D7;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #262628; --bg2: #0B2F55; --line: #38383A; --text: #F5F5F7;
+      --muted: #98989D; --accent: #0A84FF; --accent2: #30D158;
+      --card: rgba(38,38,40,0.98); --tag: #3A3A3C; --tag-strong: #FFFFFF; --focus: rgba(10,132,255,.4);
+      --shadow: 0 12px 34px rgba(0,0,0,.5); --field: #1C1C1E; --field-line: #48484A;
+    }
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { background: transparent; overflow: hidden;
-    font-family: -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-user-select: none; user-select: none; }
+    font-family: "Inter", -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-user-select: none; user-select: none; }
   .card {
     height: 100vh; width: 100vw; display: flex; flex-direction: column;
-    background: rgba(23, 29, 43, 0.98); border: 1px solid var(--line);
+    background: var(--card); border: 1px solid var(--line);
     border-radius: 12px; overflow: hidden;
-    box-shadow: 0 12px 34px rgba(0,0,0,.45);
+    box-shadow: var(--shadow);
   }
   .head {
     height: 32px; flex: none; display: flex; align-items: center; gap: 8px;
@@ -34,16 +47,16 @@
   .list::-webkit-scrollbar-thumb { background: var(--line); border-radius: 3px; }
   .row {
     height: 50px; display: flex; flex-direction: column; justify-content: center;
-    gap: 2px; padding: 0 12px; cursor: pointer; border-bottom: 1px solid rgba(42,51,70,.5);
+    gap: 2px; padding: 0 12px; cursor: pointer; border-bottom: 1px solid var(--line);
   }
   .row:last-child { border-bottom: none; }
   .row.active { background: var(--bg2); box-shadow: inset 3px 0 0 var(--accent); }
   .row .top { display: flex; align-items: center; gap: 8px; }
   .row .trigger {
     font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px;
-    color: var(--accent); background: rgba(91,140,255,.10);
+    color: var(--muted); background: var(--tag);
     padding: 1px 7px; border-radius: 6px; white-space: nowrap; }
-  .row .trigger b { color: #cfe0ff; font-weight: 700; }
+  .row .trigger b { color: var(--tag-strong); font-weight: 700; }
   .row .tag { font-size: 10px; color: var(--muted); border: 1px solid var(--line);
     padding: 0 6px; border-radius: 999px; }
   .row .preview {

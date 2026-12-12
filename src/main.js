@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, Tray, Menu, ipcMain, globalShortcut, clipboard, nativeImage, shell, dialog, screen, Notification, systemPreferences } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, globalShortcut, nativeTheme, clipboard, nativeImage, shell, dialog, screen, Notification, systemPreferences } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -924,6 +924,16 @@ function hintStillRunning() {
   } catch (_) {}
 }
 
+/**
+ * Appearance: 'system' (default) follows the OS, or force 'light' / 'dark'.
+ * Setting nativeTheme.themeSource makes `prefers-color-scheme` in every window
+ * (main, suggestion popup, fill-in prompt) follow the choice, so the CSS needs
+ * only one light and one dark palette.
+ */
+function applyTheme(theme) {
+  try { nativeTheme.themeSource = ['light', 'dark'].includes(theme) ? theme : 'system'; } catch (_) {}
+}
+
 function createWindow() {
   if (win && !win.isDestroyed()) { win.show(); win.focus(); return; }
   win = new BrowserWindow({
@@ -932,6 +942,8 @@ function createWindow() {
     show: true,
     title: 'Trexpanda',
     icon: path.join(__dirname, '..', 'assets', 'icon.png'),
+    // Match the page background so the window doesn't flash before it paints.
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#1E1E1E' : '#FFFFFF',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -1111,6 +1123,7 @@ function registerIpc() {
   ipcMain.handle('save-settings', (_e, next) => {
     const s = next && typeof next === 'object' ? next : {};
     store.setSettings(s);
+    if (typeof s.theme === 'string') applyTheme(s.theme);
     rebuildEngine();
     reconcileHook(); // start/stop the keyboard hook to match the new enabled state
     refreshTrayMenu();
@@ -1283,6 +1296,7 @@ if (!gotLock) {
 
   app.whenReady().then(() => {
     initStore();
+    applyTheme(store.getSettings().theme);
     try { cloud = new CloudService(storeBackend); } catch (err) { console.error('Cloud init failed:', err); cloud = null; }
     if (!cloud || !cloud.configured()) {
       // Expansion, sign-in, and the trial all require the cloud config. If a

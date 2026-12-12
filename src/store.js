@@ -786,6 +786,7 @@ class Store {
       publishToCloud: false, // auto-publish personal snippets to my cloud library
       typingWpm: 35, // typing speed used for the time-saved estimate
       sendErrorReports: true, // send redacted automatic error reports (Settings → Behaviour)
+      theme: 'system', // appearance: 'system' | 'light' | 'dark' (Settings → Appearance)
     });
   }
   setSettings(next) {

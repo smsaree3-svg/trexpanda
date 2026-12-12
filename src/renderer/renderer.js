@@ -61,10 +61,11 @@ function renderPlan() {
   const badge = planBadge();
 
   const pill = $('pill-plan');
-  if (pill) { pill.style.display = 'inline-block'; pill.className = 'pill ' + badge.cls; pill.textContent = badge.text; }
+  if (pill) { pill.style.display = 'block'; pill.className = 'plan-badge ' + badge.cls; pill.textContent = badge.text; }
 
+  // Upgrade lives in the sidebar under the account, never next to the user's work.
   const upTop = $('btn-upgrade-top');
-  if (upTop) upTop.style.display = (isPaid() || planState() === 'signed_out') ? 'none' : 'inline-block';
+  if (upTop) upTop.style.display = (isPaid() || planState() === 'signed_out') ? 'none' : 'flex';
 
   // Banner across the snippets view for the states that need action.
   const banner = $('plan-banner');
@@ -186,10 +187,15 @@ function pill(id, msg, kind) {
 function renderStatus() {
   const e = state.engine || {};
   const s = state.settings || {};
-  setPill('pill-expansion', s.enabled ? 'expansion on' : 'expansion off', s.enabled);
+  // One plain-words line. Technical detail only appears in the banner below,
+  // and only when something needs the user's attention.
   const hookOk = e.hookAvailable && e.macAccessibility !== false;
-  setPill('pill-hook', hookOk ? 'keyboard hook ✓' : (e.hookAvailable ? 'needs Accessibility' : 'hook missing'), hookOk);
-  setPill('pill-inject', e.injectionAvailable ? 'inject ✓' : 'inject missing', e.injectionAvailable);
+  const working = hookOk && e.injectionAvailable && e.cloudConfigured !== false;
+  const on = s.enabled !== false;
+  const box = $('sb-status');
+  box.className = 'sb-status' + (!on ? ' off' : (working ? '' : ' bad'));
+  $('status-text').textContent = !on ? 'Trexpanda is paused' : (working ? 'Trexpanda is on' : 'Needs your attention');
+  $('status-toggle').checked = on;
 
   const banner = $('engine-banner');
   const problems = [];
@@ -208,10 +214,10 @@ function renderStatus() {
   }
 }
 
-function setPill(id, text, ok) {
-  const el = $(id);
-  el.textContent = text;
-  el.className = 'pill ' + (ok ? 'ok' : 'bad');
+async function setEnabled(on) {
+  await window.api.saveSettings({ enabled: !!on });
+  await refresh();
+  toast(on ? 'Trexpanda is on' : 'Trexpanda is paused. Snippets won\'t expand until you turn it back on.', on ? 'ok' : '');
 }
 
 // ---- snippet list: sort, search, bulk select, usage ------------------------
@@ -287,34 +293,48 @@ function renderSnippets() {
   const shownItems = sortedSnippets(list.map((s, i) => ({ s, i })).filter((x) => matchQ(x.s)));
   for (const { s, i } of shownItems) {
     const tr = document.createElement('tr');
-    const att = s.attachment ? ' <span title="' + esc(s.attachment.name) + '">📎 ' + esc(s.attachment.name) + '</span>' : '';
-    const rich = s.html ? ' <span class="pill ok" title="Formatted (rich text)" style="padding:1px 7px">styled</span>' : '';
-    const name = s.label && s.label !== s.trigger ? '<div class="hint" style="margin:2px 0 0">' + esc(s.label) + '</div>' : '';
+    const att = s.attachment ? '<span class="tag" title="' + esc(s.attachment.name) + '">📎 ' + esc(s.attachment.name) + '</span>' : '';
+    const rich = s.html ? '<span class="tag" title="Keeps its formatting">formatted</span>' : '';
+    const name = s.label && s.label !== s.trigger ? '<div class="snip-name">' + esc(s.label) + '</div>' : '';
     const u = usageFor(s);
     const usedTitle = u.lastUsedAt ? 'Last used ' + new Date(u.lastUsedAt).toLocaleString() : 'Not used yet';
+    // The whole row opens the editor; delete appears on hover. Created date
+    // and last use live in the tooltip instead of their own columns.
+    tr.dataset.edit = i;
+    if (selected.has(s.id)) tr.className = 'selected';
+    tr.title = 'Click to edit · Created ' + fmtShortDate(createdFor(s)) + ' · ' + usedTitle;
     tr.innerHTML =
-      '<td class="chk"><input type="checkbox" data-sel="' + esc(s.id) + '"' + (selected.has(s.id) ? ' checked' : '') + ' /></td>' +
+      '<td class="chk"><input type="checkbox" data-sel="' + esc(s.id) + '"' + (selected.has(s.id) ? ' checked' : '') + ' aria-label="Select ' + esc(s.trigger) + '" /></td>' +
       '<td><code>' + esc(s.trigger) + '</code>' + name + '</td>' +
       '<td class="repl">' + esc(oneLine(s.replacement)) + rich + att + '</td>' +
       '<td class="num" title="' + esc(usedTitle) + '">' + (u.count || 0).toLocaleString() + '</td>' +
-      '<td class="when">' + esc(fmtShortDate(createdFor(s))) + '</td>' +
-      '<td class="row-actions" style="text-align:right;white-space:nowrap">' +
-      '<button data-edit="' + i + '">Edit</button>' +
-      '<button class="danger" data-del="' + i + '">Delete</button></td>';
+      '<td class="row-actions">' +
+      '<button class="icon-btn" data-del="' + i + '" title="Delete" aria-label="Delete ' + esc(s.trigger) + '">' +
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg></button></td>';
     rows.appendChild(tr);
   }
   const shown = shownItems.length;
   const empty = $('snip-empty');
-  if (!list.length) { empty.style.display = 'block'; empty.textContent = 'No snippets yet. Click "New snippet" to create your first one.'; }
-  else if (shown === 0) { empty.style.display = 'block'; empty.textContent = 'No snippets match "' + q + '".'; }
-  else { empty.style.display = 'none'; }
-  $('count').textContent = q ? (shown + ' of ' + list.length + ' snippet' + (list.length === 1 ? '' : 's')) : (list.length + ' snippet' + (list.length === 1 ? '' : 's'));
-  rows.querySelectorAll('[data-edit]').forEach((b) =>
-    b.addEventListener('click', () => openEditor(+b.dataset.edit)));
+  if (!list.length) {
+    empty.style.display = 'block'; empty.className = 'empty';
+    $('snip-empty-title').textContent = 'No snippets yet';
+  } else if (shown === 0) {
+    empty.style.display = 'block'; empty.className = 'empty search';
+    $('snip-empty-title').textContent = 'Nothing matches "' + q + '"';
+    $('snip-empty-sub').textContent = 'Try fewer letters, or search for words in the text.';
+  } else { empty.style.display = 'none'; }
+  $('snip-table').style.display = shown ? '' : 'none';
+  $('count').textContent = q ? (shown + ' of ' + list.length) : (list.length + ' snippet' + (list.length === 1 ? '' : 's'));
+  rows.querySelectorAll('tr[data-edit]').forEach((tr) =>
+    tr.addEventListener('click', (e) => { if (!e.target.closest('input, button')) openEditor(+tr.dataset.edit); }));
   rows.querySelectorAll('[data-del]').forEach((b) =>
-    b.addEventListener('click', () => deleteSnippet(+b.dataset.del)));
+    b.addEventListener('click', (e) => { e.stopPropagation(); deleteSnippet(+b.dataset.del); }));
   rows.querySelectorAll('[data-sel]').forEach((c) =>
-    c.addEventListener('change', () => { if (c.checked) selected.add(c.dataset.sel); else selected.delete(c.dataset.sel); updateBulkBar(shownItems); }));
+    c.addEventListener('change', () => {
+      if (c.checked) selected.add(c.dataset.sel); else selected.delete(c.dataset.sel);
+      c.closest('tr').classList.toggle('selected', c.checked);
+      updateBulkBar(shownItems);
+    }));
   updateBulkBar(shownItems);
   renderSavings();
 }
@@ -337,11 +357,17 @@ function updateBulkBar(shownItems) {
 async function bulkDelete() {
   const n = selected.size;
   if (!n) return;
-  if (!window.confirm('Delete ' + n + ' snippet' + (n === 1 ? '' : 's') + '? This also removes ' + (n === 1 ? 'it' : 'them') + ' from your other devices.')) return;
+  const ok = await askConfirm({
+    title: 'Delete ' + n + ' snippet' + (n === 1 ? '' : 's') + '?',
+    body: 'This also removes ' + (n === 1 ? 'it' : 'them') + ' from your other devices.',
+    ok: 'Delete', danger: true,
+  });
+  if (!ok) return;
   const list = (state.personal || []).filter((s) => !selected.has(s.id));
   selected.clear();
   await window.api.savePersonal(list);
-  refresh();
+  await refresh();
+  toast('Deleted ' + n + ' snippet' + (n === 1 ? '' : 's'), 'ok');
 }
 
 function renderTeam() {
@@ -373,6 +399,7 @@ function renderSettings() {
   $('set-launch').checked = !!s.launchAtLogin;
   $('set-suggest').checked = s.showSuggestions !== false;
   $('set-errors').checked = s.sendErrorReports !== false;
+  renderTheme();
 }
 
 // ---- snippet editor -------------------------------------------------------
@@ -509,14 +536,27 @@ async function saveSnippet() {
     return;
   }
   closeEditor();
-  refresh();
+  await refresh();
+  toast((editIndex >= 0 ? 'Saved ' : 'Created ') + trigger, 'ok');
 }
 
 async function deleteSnippet(index) {
+  const s = (state.personal || [])[index];
+  if (!s) return;
+  const ok = await askConfirm({
+    title: 'Delete ' + s.trigger + '?',
+    body: 'This also removes it from your other devices.',
+    ok: 'Delete', danger: true,
+  });
+  if (!ok) return;
+  // Re-find by id: a sync may have reordered the list while the dialog was open.
   const list = (state.personal || []).slice();
-  list.splice(index, 1);
+  const at = s.id ? list.findIndex((x) => x && x.id === s.id) : index;
+  if (at < 0) return;
+  list.splice(at, 1);
   await window.api.savePersonal(list);
-  refresh();
+  await refresh();
+  toast('Deleted ' + s.trigger, 'ok');
 }
 
 // ---- settings actions -----------------------------------------------------
@@ -530,8 +570,23 @@ async function saveSettings() {
     showSuggestions: $('set-suggest').checked,
     sendErrorReports: $('set-errors').checked,
   });
-  refresh();
+  await refresh();
+  toast('Settings saved', 'ok');
 }
+
+// Appearance applies straight away (no Save needed), like the OS setting it mirrors.
+function renderTheme() {
+  const t = (state.settings && state.settings.theme) || 'system';
+  document.querySelectorAll('#set-theme [data-theme]').forEach((b) => {
+    const on = b.dataset.theme === t;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-checked', on ? 'true' : 'false');
+  });
+}
+document.querySelectorAll('#set-theme [data-theme]').forEach((b) => b.addEventListener('click', async () => {
+  await window.api.saveSettings({ theme: b.dataset.theme });
+  await refresh();
+}));
 
 async function syncNow() {
   const btn = $('btn-sync');
@@ -685,6 +740,89 @@ function exportCSV() {
 }
 
 // ---- helpers --------------------------------------------------------------
+
+/** Short result message in the corner ("Snippet saved"). kind: 'ok' | 'bad' | ''. */
+let toastTimer = null;
+function toast(msg, kind) {
+  const el = $('toast');
+  if (!el) return;
+  el.textContent = msg;
+  el.className = 'toast show ' + (kind || '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.className = 'toast ' + (kind || ''); }, kind === 'bad' ? 6000 : 2600);
+}
+
+/**
+ * In-app confirmation (instead of the browser's confirm pop-up).
+ * Resolves true when the user presses the OK button, false otherwise.
+ */
+let confirmResolve = null;
+function askConfirm({ title, body, ok, danger }) {
+  if (confirmResolve) confirmResolve(false);
+  $('confirm-title').textContent = title || 'Are you sure?';
+  $('confirm-body').textContent = body || '';
+  const okBtn = $('confirm-ok');
+  okBtn.textContent = ok || 'OK';
+  okBtn.className = danger ? 'primary danger-solid' : 'primary';
+  $('confirm').classList.add('show');
+  okBtn.focus();
+  return new Promise((resolve) => { confirmResolve = resolve; });
+}
+function closeConfirm(result) {
+  $('confirm').classList.remove('show');
+  const r = confirmResolve; confirmResolve = null;
+  if (r) r(result);
+}
+$('confirm-ok').addEventListener('click', () => closeConfirm(true));
+$('confirm-cancel').addEventListener('click', () => closeConfirm(false));
+$('confirm').addEventListener('click', (e) => { if (e.target.id === 'confirm') closeConfirm(false); });
+window.askConfirm = askConfirm; // support.js uses it too
+window.toast = toast;
+
+// Drop-down menus (More ⋯, Insert ▾).
+function closeMenus() {
+  document.querySelectorAll('.menu.open').forEach((m) => m.classList.remove('open'));
+  document.querySelectorAll('[aria-expanded="true"]').forEach((b) => b.setAttribute('aria-expanded', 'false'));
+}
+function toggleMenu(id, btn) {
+  const m = $(id);
+  const open = !m.classList.contains('open');
+  closeMenus();
+  if (open) { m.classList.add('open'); if (btn) btn.setAttribute('aria-expanded', 'true'); }
+}
+document.addEventListener('click', (e) => { if (!e.target.closest('.menu-wrap')) closeMenus(); });
+
+function openShortcuts() { $('shortcuts').classList.add('show'); $('shortcuts-close').focus(); }
+function closeShortcuts() { $('shortcuts').classList.remove('show'); }
+
+function showView(name) {
+  const tab = document.querySelector('.tab[data-view="' + name + '"]');
+  if (tab && !tab.classList.contains('active')) tab.click();
+}
+
+// Window keyboard shortcuts (F1 lists them). Ctrl on Windows, Cmd on Mac.
+document.addEventListener('keydown', (e) => {
+  const mod = e.ctrlKey || e.metaKey;
+  const editorOpen = $('modal').classList.contains('show');
+  if (e.key === 'Escape') {
+    if (document.querySelector('.menu.open')) { closeMenus(); return; }
+    if ($('confirm').classList.contains('show')) { closeConfirm(false); return; }
+    if ($('shortcuts').classList.contains('show')) { closeShortcuts(); return; }
+    if (editorOpen) { closeEditor(); return; }
+    return;
+  }
+  if (editorOpen) {
+    if (mod && (e.key === 'Enter' || e.key.toLowerCase() === 's')) { e.preventDefault(); saveSnippet(); }
+    return;
+  }
+  if ($('confirm').classList.contains('show') || $('shortcuts').classList.contains('show')) return;
+  if (e.key === 'F1') { e.preventDefault(); openShortcuts(); return; }
+  if (!mod || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (k === 'n') { e.preventDefault(); showView('snippets'); openEditor(-1); }
+  else if (k === 'f') { e.preventDefault(); showView('snippets'); $('snip-search').focus(); $('snip-search').select(); }
+  else if (k === ',') { e.preventDefault(); showView('settings'); }
+});
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 function oneLine(s) { return String(s || '').replace(/\s+/g, ' ').slice(0, 90); }
@@ -865,6 +1003,13 @@ function adminCouponMsg(m, k) { pill('admin-coupon-status', m, k); }
 
 // ---- wire up --------------------------------------------------------------
 $('btn-add').addEventListener('click', () => openEditor(-1));
+$('snip-empty-add').addEventListener('click', () => openEditor(-1));
+$('status-toggle').addEventListener('change', (e) => setEnabled(e.target.checked));
+$('acct-chip').addEventListener('click', goToAccountTab);
+$('btn-more').addEventListener('click', (e) => { e.stopPropagation(); toggleMenu('more-menu', $('btn-more')); });
+$('btn-shortcuts').addEventListener('click', () => { closeMenus(); openShortcuts(); });
+$('shortcuts-close').addEventListener('click', closeShortcuts);
+$('shortcuts').addEventListener('click', (e) => { if (e.target.id === 'shortcuts') closeShortcuts(); });
 $('btn-upgrade-top').addEventListener('click', () => { goToAccountTab(); startUpgrade(); });
 $('btn-upgrade').addEventListener('click', startUpgrade);
 $('btn-manage-billing').addEventListener('click', manageBilling);
@@ -878,8 +1023,8 @@ $('btn-save-settings').addEventListener('click', saveSettings);
 $('btn-sync').addEventListener('click', syncNow);
 $('btn-choose-folder').addEventListener('click', choosePublishFolder);
 $('btn-publish').addEventListener('click', publish);
-$('btn-import').addEventListener('click', () => $('import-input').click());
-$('btn-export').addEventListener('click', exportCSV);
+$('btn-import').addEventListener('click', () => { closeMenus(); $('import-input').click(); });
+$('btn-export').addEventListener('click', () => { closeMenus(); exportCSV(); });
 if ($('snip-search')) $('snip-search').addEventListener('input', renderSnippets);
 (function initSnippetTools() {
   const sel = $('snip-sort');
@@ -915,6 +1060,21 @@ $('rt-toolbar').addEventListener('click', (e) => {
   const btn = e.target.closest('button');
   if (!btn) return;
   if (btn.id === 'rt-image') { rtSaveSelection(); $('rt-image-input').click(); return; }
+  if (btn.id === 'rt-insert') { toggleMenu('rt-insert-menu', btn); return; }
+  if (btn.dataset.insert) {
+    closeMenus();
+    $('edit-repl').focus();
+    document.execCommand('insertText', false, btn.dataset.insert);
+    return;
+  }
+  if (btn.id === 'rt-insert-field') {
+    closeMenus();
+    rtSaveSelection();
+    $('rt-field-row').style.display = 'flex';
+    $('rt-field-name').value = '';
+    $('rt-field-name').focus();
+    return;
+  }
   const cmd = btn.dataset.cmd;
   if (!cmd) return;
   if (cmd === 'createLink') {
@@ -946,6 +1106,17 @@ $('rt-link-apply').addEventListener('click', () => {
   if (url) document.execCommand('createLink', false, url);
 });
 $('rt-link-cancel').addEventListener('click', () => { $('rt-link-row').style.display = 'none'; $('edit-repl').focus(); });
+// Fill-in field: the name becomes {{name}}; {}= are not allowed in a field name.
+function insertField() {
+  const name = $('rt-field-name').value.replace(/[{}=]/g, '').trim();
+  $('rt-field-row').style.display = 'none';
+  $('edit-repl').focus();
+  rtRestoreSelection();
+  if (name) document.execCommand('insertText', false, '{{' + name + '}}');
+}
+$('rt-field-apply').addEventListener('click', insertField);
+$('rt-field-name').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); insertField(); } });
+$('rt-field-cancel').addEventListener('click', () => { $('rt-field-row').style.display = 'none'; $('edit-repl').focus(); });
 $('modal').addEventListener('click', (e) => { if (e.target.id === 'modal') closeEditor(); });
 
 // ===========================================================================
@@ -990,8 +1161,16 @@ async function refreshCloud() {
 function renderCloud() {
   const s = cloud.status || {};
   const pill = $('pill-account');
-  if (s.signedIn && s.user) { pill.textContent = '@' + (s.user.username || 'you'); pill.className = 'pill ok'; }
-  else { pill.textContent = 'signed out'; pill.className = 'pill'; }
+  const chip = $('acct-chip');
+  if (s.signedIn && s.user) {
+    pill.textContent = s.user.displayName || ('@' + (s.user.username || 'you'));
+    $('acct-avatar').textContent = initial(s.user.displayName || s.user.username);
+    chip.classList.remove('out');
+  } else {
+    pill.textContent = 'Not signed in';
+    $('acct-avatar').textContent = '?';
+    chip.classList.add('out');
+  }
 
   const un = $('cloud-unavailable');
   const auth = $('auth-panel');
@@ -1151,19 +1330,21 @@ async function doGoogle() {
 }
 
 async function doDeleteAccount() {
-  const ok = window.confirm(
-    'Delete your Trexpanda account?\n\n' +
-    'This permanently deletes your account and everything stored in the cloud: ' +
-    'synced snippets, shared libraries, friends and profile. It cannot be undone.\n\n' +
-    'Snippets on this computer stay on this computer.');
+  const ok = await askConfirm({
+    title: 'Delete your Trexpanda account?',
+    body: 'This permanently deletes your account and everything stored in the cloud: ' +
+      'synced snippets, shared libraries, friends and profile. It cannot be undone.\n\n' +
+      'Snippets on this computer stay on this computer.',
+    ok: 'Delete account', danger: true,
+  });
   if (!ok) return;
   const btn = $('btn-delete-account'); btn.disabled = true;
   const res = await cc('deleteAccount');
   btn.disabled = false;
-  if (!res.ok) { window.alert(res.error || 'Could not delete your account. Please try again.'); return; }
-  if (res.data && res.data.ok === false) { window.alert(res.data.message || 'Your account could not be deleted yet.'); return; }
+  if (!res.ok) { toast(res.error || 'Could not delete your account. Please try again.', 'bad'); return; }
+  if (res.data && res.data.ok === false) { toast(res.data.message || 'Your account could not be deleted yet.', 'bad'); return; }
   await refreshCloud();
-  window.alert('Your account has been deleted.');
+  toast('Your account has been deleted.', 'ok');
 }
 
 async function doSignOut() {

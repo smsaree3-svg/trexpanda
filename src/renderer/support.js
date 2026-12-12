@@ -324,7 +324,7 @@ async function openDeskTicket(ref) {
   box.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', async () => {
     const act = b.dataset.act; const note = $('desk-note').value.trim();
     if (act === 'request_changes' && !note) { status('Write what should change in the note first.', 'bad'); $('desk-note').focus(); return; }
-    if (['reject', 'request_rollback', 'authorize_deploy'].includes(act) && !window.confirm(b.textContent + '?')) return;
+    if (['reject', 'request_rollback', 'authorize_deploy'].includes(act) && !(await window.askConfirm({ title: b.textContent + '?', ok: b.textContent }))) return;
     b.disabled = true;
     const x = await cc('supportAdminAction', t.ref, act, note || null, act === 'authorize_deploy' ? t.head_sha : null);
     b.disabled = false;
