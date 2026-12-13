@@ -435,7 +435,9 @@ class CloudService {
 
   async signUp({ email, password, username, displayName }) {
     const client = this._requireClient();
-    const uname = String(username || '').trim();
+    // The sign-up form no longer asks for a username: make one from the email
+    // (taken names get a short suffix in _ensureProfile). It can be changed later.
+    const uname = String(username || '').trim() || deriveUsername({}, { email });
     if (!isValidUsername(uname)) {
       throw new Error('Username must be 3-24 characters: letters, numbers, dot, dash or underscore.');
     }

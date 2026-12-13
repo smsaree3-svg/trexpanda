@@ -266,4 +266,28 @@ test('Settings shows "Cancel and try again" while waiting for Google', () => {
   assert(/cc\('cancelGoogleSignIn'\)/.test(renderer));
 });
 
+test('Create account: no username box; eye buttons, confirm password and strength meter', () => {
+  assert(!index.includes('id="su-username"'), 'username is not asked at sign-up');
+  for (const id of ['su-password2', 'su-strength', 'su-match']) assert(index.includes('id="' + id + '"'), id);
+  for (const id of ['si-password', 'su-password', 'su-password2']) assert(index.includes('data-eye="' + id + '"'), 'eye for ' + id);
+  assert(/The two passwords don\\'t match/.test(renderer));
+  const src = renderer.match(/function passwordStrength\(pw\) \{[\s\S]*?\n\}/)[0];
+  const passwordStrength = new Function(src + '; return passwordStrength;')();
+  assert.strictEqual(passwordStrength('short').label, 'Too short');
+  assert.strictEqual(passwordStrength('password123').label, 'Weak');
+  assert.strictEqual(passwordStrength('abcdefgh').score, 1);
+  assert(passwordStrength('Tr3xpanda!2026-Long').score === 4);
+  assert(!/#d93025|#e5484d|red/i.test(index.match(/\.pw-s1[^\n]*/)[0]), 'red is only for errors');
+});
+
+test('signUp without a username makes one from the email', async () => {
+  let sent = null;
+  const c = fake();
+  c.auth.signUp = async (args) => { sent = args; return { data: { session: null }, error: null }; };
+  const svc = service(c);
+  const res = await svc.signUp({ email: 'Jordan.Lee+x@example.test', password: 'longenough1' });
+  assert.deepStrictEqual(res, { needsConfirmation: true, email: 'Jordan.Lee+x@example.test' });
+  assert.strictEqual(sent.options.data.username, 'jordan.lee');
+});
+
 Promise.all(pending).then(() => console.log(`\naccount: ${passed} passed`));

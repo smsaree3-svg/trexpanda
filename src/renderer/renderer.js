@@ -1208,6 +1208,21 @@ let cloud = {
   subs: new Set(), // library ids I've turned on
 };
 
+/** Rough password strength: 1 weak, 2 fair, 3 good, 4 strong. Never leaves this window. */
+function passwordStrength(pw) {
+  pw = String(pw || '');
+  if (pw.length < 8) return { score: 1, label: 'Too short' };
+  let points = 0;
+  if (pw.length >= 12) points++;
+  if (pw.length >= 16) points++;
+  if (/[a-z]/.test(pw) && /[A-Z]/.test(pw)) points++;
+  if (/\d/.test(pw)) points++;
+  if (/[^A-Za-z0-9]/.test(pw)) points++;
+  if (/^(.)\1+$/.test(pw) || /^(password|12345678|qwerty)/i.test(pw)) points = 0;
+  const score = points <= 1 ? 1 : points === 2 ? 2 : points === 3 ? 3 : 4;
+  return { score, label: ['', 'Weak', 'Fair', 'Good', 'Strong'][score] };
+}
+
 function cc(method, ...args) {
   return window.api.cloud.call(method, ...args).then((r) => r || { ok: false, error: 'no response' });
 }
@@ -1467,12 +1482,14 @@ async function doSignIn() {
 
 async function doSignUp() {
   authError('');
-  const username = $('su-username').value.trim();
   const displayName = $('su-display').value.trim();
   const email = $('su-email').value.trim();
   const password = $('su-password').value;
-  if (!username || !email || !password) { authError('Username, email and password are required.'); return; }
+  if (!email || !password) { authError('Email and password are required.'); return; }
   if (password.length < 8) { authError('Use at least 8 characters for your password.'); return; }
+  if (password !== $('su-password2').value) { authError('The two passwords don\'t match.'); $('su-password2').focus(); return; }
+  // No username to pick: one is made from the email and can be changed in Settings.
+  const username = '';
   const btn = $('btn-signup'); btn.disabled = true; btn.textContent = 'Creating…';
   const res = await cc('signUp', { email, password, username, displayName });
   btn.disabled = false; btn.textContent = 'Create account';
@@ -1503,7 +1520,7 @@ async function doVerifyCode() {
   const res = await cc('verifySignupCode', { email, code: $('code-input').value });
   btn.disabled = false; btn.textContent = 'Confirm email';
   if (!res.ok) { authError(res.error); $('code-input').select(); return; }
-  $('su-password').value = ''; $('si-password').value = '';
+  $('su-password').value = ''; $('su-password2').value = ''; $('si-password').value = ''; updatePasswordHelp();
   setAuthMode('signin');
   await refreshCloud();
   toast('Your email is confirmed. Welcome to Trexpanda!', 'ok');
@@ -2013,6 +2030,30 @@ function maybeShowTour() {
 document.querySelectorAll('#auth-panel .authtab').forEach((t) =>
   t.addEventListener('click', () => setAuthMode(t.dataset.auth)));
 $('btn-google').addEventListener('click', doGoogle);
+
+// Password boxes: show/hide eye, strength meter and "passwords match" check.
+document.querySelectorAll('.pw-eye').forEach((b) => b.addEventListener('click', () => {
+  const input = $(b.dataset.eye);
+  const show = input.type === 'password';
+  input.type = show ? 'text' : 'password';
+  b.classList.toggle('on', show);
+  b.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+  b.title = show ? 'Hide password' : 'Show password';
+  input.focus();
+}));
+function updatePasswordHelp() {
+  const pw = $('su-password').value;
+  const s = passwordStrength(pw);
+  const meter = $('su-strength');
+  meter.querySelector('.pw-bar').className = 'pw-bar' + (pw ? ' pw-s' + s.score : '');
+  $('su-strength-text').textContent = pw ? s.label : '';
+  const again = $('su-password2').value;
+  const match = $('su-match');
+  match.className = 'hint' + (again && again === pw ? ' ok' : '');
+  match.textContent = !again ? '' : again === pw ? 'Passwords match.' : 'Passwords don\'t match yet.';
+}
+$('su-password').addEventListener('input', updatePasswordHelp);
+$('su-password2').addEventListener('input', updatePasswordHelp);
 $('btn-google-cancel').addEventListener('click', () => { cc('cancelGoogleSignIn'); });
 $('btn-signin').addEventListener('click', doSignIn);
 $('btn-forgot').addEventListener('click', doForgotPassword);
