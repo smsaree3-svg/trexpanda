@@ -74,8 +74,8 @@ Maintainer: **Harshil Bansal** (took over from the owner, Amit Roda, Dec 2026). 
 ## Current state (Dec 2026)
 - Desktop: latest release v0.3.26. `main` has unreleased work for **0.3.27**: new sidebar design, Help & support and
   Support desk, Settings fix, plus PRs 26, 30 and 32 (redesign, account features, selection snippet), merged 13 Dec.
-  `package.json` says 0.3.27. Before releasing, apply `supabase/migrations/20261212b_two_step_required.sql` and
-  `20261213_account_features.sql` (not applied yet). Release it by pushing tag `v0.3.27` once checked.
+  `package.json` says 0.3.27. Do NOT apply `supabase/migrations/20261212b_two_step_required.sql` until the Android and
+  iPhone apps can enter the two-step code (phones would see no data). The desktop app does not need it. Release it by pushing tag `v0.3.27` once checked.
 - Support center: code is merged, but the database migration `supabase/migrations/20261129_support_center.sql` and
   the Edge Function `support-sync` (deploy with `--no-verify-jwt`) are **not applied yet**. Until then Help & support
   says it is not available. After applying, run the `support-sync` workflow once.
