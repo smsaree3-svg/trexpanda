@@ -1086,6 +1086,20 @@ function applyExplorerMenu() {
   })(0);
 }
 
+/** Opt-in (Windows 11): full right-click menu for the whole PC, then restart Explorer. */
+function applyFullMenu(on) {
+  if (!shellInt.isWindows11(process.platform, os.release())) return;
+  const { execFile, spawn } = require('child_process');
+  const [cmd] = shellInt.fullMenuCommands(on);
+  execFile('reg', cmd, { windowsHide: true }, () => {
+    execFile('taskkill', ['/f', '/im', 'explorer.exe'], { windowsHide: true }, () => {
+      setTimeout(() => {
+        try { spawn('explorer.exe', [], { detached: true, stdio: 'ignore' }).unref(); } catch (_) {}
+      }, 800);
+    });
+  });
+}
+
 function registerProtocol() {
   try {
     if (process.platform === 'win32' && !app.isPackaged) return; // dev runs would register electron.exe
@@ -1284,6 +1298,7 @@ function pushState() {
       macAccessibility: macTrusted,
       cloudConfigured: !!(cloud && cloud.configured()),
       createHotkey: registeredHotkey ? selection.hotkeyLabel(registeredHotkey, process.platform) : '',
+      windows11: shellInt.isWindows11(process.platform, os.release()),
     },
   });
 }
@@ -1311,6 +1326,7 @@ function registerIpc() {
       macAccessibility: macTrusted,
       cloudConfigured: !!(cloud && cloud.configured()),
       createHotkey: registeredHotkey ? selection.hotkeyLabel(registeredHotkey, process.platform) : '',
+      windows11: shellInt.isWindows11(process.platform, os.release()),
     },
   }));
 
@@ -1340,6 +1356,7 @@ function registerIpc() {
 
   ipcMain.handle('save-settings', (_e, next) => {
     const s = next && typeof next === 'object' ? next : {};
+    const fullMenuBefore = !!store.getSettings().fullContextMenu;
     store.setSettings(s);
     if (typeof s.theme === 'string') applyTheme(s.theme);
     rebuildEngine();
@@ -1347,6 +1364,7 @@ function registerIpc() {
     refreshTrayMenu();
     applyCreateHotkey();
     if (typeof s.explorerMenu === 'boolean') applyExplorerMenu();
+    if (typeof s.fullContextMenu === 'boolean' && s.fullContextMenu !== fullMenuBefore) applyFullMenu(s.fullContextMenu);
     scheduleSync();
     if (typeof s.launchAtLogin === 'boolean') {
       applyLoginItem(s.launchAtLogin);

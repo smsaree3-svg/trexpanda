@@ -32,11 +32,33 @@ function explorerMenuCommands(exePath) {
     ['add', MENU_KEY, '/v', 'Icon', '/d', exePath + ',0', '/f'],
     ['add', MENU_KEY, '/v', 'SubCommands', '/d', '', '/f'],
     ['add', create, '/v', 'MUIVerb', '/d', 'Create snippet from this file', '/f'],
+    // One snippet comes from one file: only offer it when a single file is
+    // selected, so a big selection never starts the app once per file.
+    ['add', create, '/v', 'MultiSelectModel', '/d', 'Single', '/f'],
     ['add', create + '\\command', '/ve', '/d', exe + ' ' + FILE_FLAG + ' "%1"', '/f'],
     ['add', open, '/v', 'MUIVerb', '/d', 'Open Trexpanda', '/f'],
     ['add', open, '/v', 'Icon', '/d', exePath + ',0', '/f'],
     ['add', open + '\\command', '/ve', '/d', exe + ' ' + OPEN_FLAG, '/f'],
   ];
+}
+
+// Windows 11 only: this (empty) key makes Explorer show the full Windows 10-style
+// right-click menu everywhere, so "Trexpanda" appears without "Show more
+// options". It changes the menu for every app on the PC, so it is an opt-in
+// setting, never switched on by itself. Explorer must restart to pick it up.
+const FULL_MENU_KEY = 'HKCU\\Software\\Classes\\CLSID\\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}';
+
+function fullMenuCommands(on) {
+  return on
+    ? [['add', FULL_MENU_KEY + '\\InprocServer32', '/ve', '/d', '', '/f']]
+    : [['delete', FULL_MENU_KEY, '/f']];
+}
+
+/** "10.0.22631" -> true (Windows 11 is build 22000 and later). */
+function isWindows11(platform, release) {
+  if (platform !== 'win32') return false;
+  const build = parseInt(String(release || '').split('.')[2], 10);
+  return build >= 22000;
 }
 
 function explorerMenuRemoveCommand() {
@@ -126,6 +148,6 @@ function decodeText(buf) {
 function stripBom(s) { return s.charCodeAt(0) === 0xfeff ? s.slice(1) : s; }
 
 module.exports = {
-  MENU_KEY, FILE_FLAG, OPEN_FLAG, PROTOCOL, MAX_FILE_BYTES,
+  MENU_KEY, FULL_MENU_KEY, fullMenuCommands, isWindows11, FILE_FLAG, OPEN_FLAG, PROTOCOL, MAX_FILE_BYTES,
   explorerMenuCommands, explorerMenuRemoveCommand, parseLaunch, parseLink, fileToPrefill,
 };

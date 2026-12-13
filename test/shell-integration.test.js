@@ -29,6 +29,23 @@ t('Explorer submenu: per-user keys, Trexpanda submenu with two items', () => {
   assert.deepStrictEqual(sh.explorerMenuRemoveCommand(), ['delete', 'HKCU\\Software\\Classes\\*\\shell\\Trexpanda', '/f']);
 });
 
+t('Explorer item only for a single file (no app start per file)', () => {
+  const cmds = sh.explorerMenuCommands('C:\\T\\Trexpanda.exe');
+  assert(cmds.some((c) => c[1].endsWith('a_create') && c.includes('MultiSelectModel') && c.includes('Single')));
+});
+
+t('Windows 11 full menu: opt-in key on, whole key off; only on Windows 11', () => {
+  assert.deepStrictEqual(sh.fullMenuCommands(true),
+    [['add', 'HKCU\\Software\\Classes\\CLSID\\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\\InprocServer32', '/ve', '/d', '', '/f']]);
+  assert.deepStrictEqual(sh.fullMenuCommands(false),
+    [['delete', 'HKCU\\Software\\Classes\\CLSID\\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}', '/f']]);
+  assert.strictEqual(sh.isWindows11('win32', '10.0.22631'), true);
+  assert.strictEqual(sh.isWindows11('win32', '10.0.19045'), false);
+  assert.strictEqual(sh.isWindows11('darwin', '23.1.0'), false);
+  const store = require('fs').readFileSync(require('path').join(__dirname, '../src/store.js'), 'utf8');
+  assert(/fullContextMenu: false/.test(store), 'never on by default');
+});
+
 t('launch arguments: file, link, open, nothing', () => {
   assert.deepStrictEqual(sh.parseLaunch(['Trexpanda.exe', '--new-snippet-from-file', 'C:\\a b\\note.txt']),
     { kind: 'file', path: 'C:\\a b\\note.txt' });

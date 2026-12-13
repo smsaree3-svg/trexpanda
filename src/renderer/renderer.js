@@ -420,6 +420,8 @@ function renderSettings() {
   $('set-suggest').checked = s.showSuggestions !== false;
   $('set-errors').checked = s.sendErrorReports !== false;
   $('set-explorer').checked = s.explorerMenu !== false;
+  $('set-fullmenu').checked = !!s.fullContextMenu;
+  $('fullmenu-row').style.display = (state.engine || {}).windows11 ? '' : 'none';
   $('explorer-row').style.display = /Win/i.test(navigator.platform || '') ? '' : 'none';
   const hk = s.createHotkey === undefined ? 'CommandOrControl+Shift+Y' : (s.createHotkey || 'off');
   $('set-hotkey').value = hk;
@@ -606,6 +608,7 @@ async function saveSettings() {
     sendErrorReports: $('set-errors').checked,
     createHotkey: $('set-hotkey').value,
     explorerMenu: $('set-explorer').checked,
+    fullContextMenu: $('set-fullmenu').checked,
   });
   await refresh();
   toast('Settings saved', 'ok');
