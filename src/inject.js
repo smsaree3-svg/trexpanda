@@ -147,6 +147,15 @@ async function paste() {
   await keyboard.releaseKey(mod, Key.V);
 }
 
+/** Press Ctrl+C (Cmd+C on Mac): copy the selection in the focused app. */
+async function copy() {
+  if (!nut) return;
+  const { keyboard, Key } = nut;
+  const mod = isMac ? Key.LeftCmd : Key.LeftControl;
+  await keyboard.pressKey(mod, Key.C);
+  await keyboard.releaseKey(mod, Key.C);
+}
+
 async function pressLeft(n) {
   if (!nut || n <= 0) return;
   const { keyboard, Key } = nut;
@@ -197,6 +206,6 @@ async function expandHtml(action, clipboard) {
 }
 
 module.exports = {
-  available, getLoadError, expand, expandHtml, pressBackspaces, paste,
+  available, getLoadError, expand, expandHtml, pressBackspaces, paste, copy,
   beginExpansion, endExpansion, snapshotClipboard, restoreClipboard,
 };

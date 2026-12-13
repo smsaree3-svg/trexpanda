@@ -3,20 +3,34 @@
 <head>
 <meta charset="UTF-8" />
 <style>
-  /* Fixed metrics — must match positionSuggest() in main.js:
-     header 32px, each row 50px, card vertical padding 10px. */
+  @font-face { font-family: "Inter"; font-style: normal; font-weight: 100 900;
+    src: url("fonts/inter-latin-wght-normal.woff2") format("woff2-variations"); }
+  /* Fixed metrics — must match SUGGEST / positionSuggest() in main.js:
+     header 32px, each row 50px (6 visible, the rest scroll), footer 26px,
+     card vertical padding 10px. */
   :root {
-    --bg: #171d2b; --bg2: #1e2637; --line: #2a3346; --text: #e6ebf5;
-    --muted: #8a94a8; --accent: #5b8cff; --accent2: #3ad29f;
+    /* Same palette as the main window: light by default, dark below. */
+    --bg: #FFFFFF; --bg2: #E8F1FF; --line: #E5E5EA; --text: #1D1D1F;
+    --muted: #6E6E73; --accent: #007AFF; --accent2: #248A3D;
+    --card: rgba(255,255,255,0.98); --tag: #EDEDF0; --tag-strong: #1D1D1F; --focus: rgba(0,122,255,.28);
+    --shadow: 0 12px 34px rgba(0,0,0,.18); --field: #FFFFFF; --field-line: #D2D2D7;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #262628; --bg2: #0B2F55; --line: #38383A; --text: #F5F5F7;
+      --muted: #98989D; --accent: #0A84FF; --accent2: #30D158;
+      --card: rgba(38,38,40,0.98); --tag: #3A3A3C; --tag-strong: #FFFFFF; --focus: rgba(10,132,255,.4);
+      --shadow: 0 12px 34px rgba(0,0,0,.5); --field: #1C1C1E; --field-line: #48484A;
+    }
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { background: transparent; overflow: hidden;
-    font-family: -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-user-select: none; user-select: none; }
+    font-family: "Inter", -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-user-select: none; user-select: none; }
   .card {
     height: 100vh; width: 100vw; display: flex; flex-direction: column;
-    background: rgba(23, 29, 43, 0.98); border: 1px solid var(--line);
+    background: var(--card); border: 1px solid var(--line);
     border-radius: 12px; overflow: hidden;
-    box-shadow: 0 12px 34px rgba(0,0,0,.45);
+    box-shadow: var(--shadow);
   }
   .head {
     height: 32px; flex: none; display: flex; align-items: center; gap: 8px;
@@ -28,25 +42,32 @@
     font-family: ui-monospace, Menlo, Consolas, monospace; }
   .head .spacer { flex: 1; }
   .head .count { color: var(--muted); }
-  .list { flex: 1; overflow: hidden; }
+  .list { flex: 1; overflow-y: auto; scrollbar-width: thin; }
+  .list::-webkit-scrollbar { width: 6px; }
+  .list::-webkit-scrollbar-thumb { background: var(--line); border-radius: 3px; }
   .row {
     height: 50px; display: flex; flex-direction: column; justify-content: center;
-    gap: 2px; padding: 0 12px; cursor: pointer; border-bottom: 1px solid rgba(42,51,70,.5);
+    gap: 2px; padding: 0 12px; cursor: pointer; border-bottom: 1px solid var(--line);
   }
   .row:last-child { border-bottom: none; }
-  .row:hover, .row.active { background: var(--bg2); }
+  .row.active { background: var(--bg2); box-shadow: inset 3px 0 0 var(--accent); }
   .row .top { display: flex; align-items: center; gap: 8px; }
   .row .trigger {
     font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px;
-    color: var(--accent); background: rgba(91,140,255,.10);
+    color: var(--muted); background: var(--tag);
     padding: 1px 7px; border-radius: 6px; white-space: nowrap; }
-  .row .trigger b { color: #cfe0ff; font-weight: 700; }
+  .row .trigger b { color: var(--tag-strong); font-weight: 700; }
   .row .tag { font-size: 10px; color: var(--muted); border: 1px solid var(--line);
     padding: 0 6px; border-radius: 999px; }
   .row .preview {
     color: var(--muted); font-size: 12px; white-space: nowrap;
     overflow: hidden; text-overflow: ellipsis; }
   .row .preview.empty { font-style: italic; opacity: .8; }
+  .foot {
+    height: 26px; flex: none; display: flex; align-items: center; gap: 12px;
+    padding: 0 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; }
+  .foot kbd { font-family: inherit; font-size: 10px; color: var(--text);
+    border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; margin-right: 3px; }
 </style>
 </head>
 <body>
@@ -59,21 +80,40 @@
     <span class="count" id="count"></span>
   </div>
   <div class="list" id="list"></div>
+  <div class="foot" id="foot"></div>
 </div>
 <script>
   const $ = (id) => document.getElementById(id);
   function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 
+  const ROW_H = 50;
+  let active = 0;
+
+  // Highlight row i and scroll it into view (6 rows are visible at a time).
+  function setActive(i) {
+    const rows = $('list').children;
+    if (!rows.length) return;
+    active = Math.max(0, Math.min(rows.length - 1, i | 0));
+    for (let r = 0; r < rows.length; r++) rows[r].classList.toggle('active', r === active);
+    const list = $('list');
+    const top = active * ROW_H;
+    if (top < list.scrollTop) list.scrollTop = top;
+    else if (top + ROW_H > list.scrollTop + list.clientHeight) list.scrollTop = top + ROW_H - list.clientHeight;
+  }
+
   function render(data) {
     const token = data.token || '';
     const items = data.items || [];
+    $('foot').innerHTML = data.keyboard
+      ? '<span><kbd>↑</kbd><kbd>↓</kbd>choose</span><span><kbd>Enter</kbd>insert</span><span><kbd>Esc</kbd>close</span>'
+      : '<span>Click a snippet to insert it</span>';
     $('tok').textContent = token;
     $('count').textContent = items.length + (items.length === 1 ? ' match' : ' matches');
     const list = $('list');
     list.innerHTML = '';
     items.forEach((it, i) => {
       const row = document.createElement('div');
-      row.className = 'row' + (i === 0 ? ' active' : '');
+      row.className = 'row';
       // Bold the part of the trigger the user has already typed.
       const t = esc(it.trigger);
       const p = esc(token);
@@ -89,6 +129,7 @@
       row.innerHTML =
         '<div class="top"><span class="trigger">' + boldTrigger + '</span>' + tag + '</div>' +
         preview;
+      row.addEventListener('mouseenter', () => { setActive(i); window.suggest.hover(i); });
       row.addEventListener('mousedown', (e) => {
         // mousedown (not click) so the pick fires before any focus juggling.
         e.preventDefault();
@@ -96,9 +137,12 @@
       });
       list.appendChild(row);
     });
+    list.scrollTop = 0;
+    setActive(data.active || 0);
   }
 
   window.suggest.onData(render);
+  window.suggest.onActive(setActive);
 </script>
 </body>
 </html>

@@ -1,11 +1,14 @@
 'use strict';
 
-// Minimal bridge for the suggestion popup. It only needs to receive the list of
-// matches and tell the main process which one was clicked.
+// Minimal bridge for the suggestion popup. It receives the list of matches and
+// the highlighted row (moved with the arrow keys in the main process), and tells
+// the main process which row was hovered or clicked.
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('suggest', {
   onData: (cb) => ipcRenderer.on('suggest-data', (_e, data) => cb(data)),
+  onActive: (cb) => ipcRenderer.on('suggest-active', (_e, index) => cb(index)),
+  hover: (index) => ipcRenderer.send('suggest-hover', index),
   pick: (trigger) => ipcRenderer.send('suggest-pick', trigger),
   dismiss: () => ipcRenderer.send('suggest-dismiss'),
 });

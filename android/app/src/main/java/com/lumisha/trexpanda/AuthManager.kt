@@ -134,6 +134,92 @@ class AuthManager(private val context: Context) {
         prefs.edit().clear().apply()
     }
 
+    // ---- email sign-in with 6-digit codes ----------------------------------
+    // Sign-up and forgot password send a 6-digit code (15 minutes, once) that is
+    // typed into the app. Never a link. Same templates as the desktop app.
+    // These block on the network: call them off the main thread.
+
+    sealed class EmailResult {
+        object SignedIn : EmailResult()
+        object NeedsCode : EmailResult()
+        data class Error(val message: String) : EmailResult()
+    }
+
+    /** Create an account. Usually returns [EmailResult.NeedsCode]: the code is in their email. */
+    fun signUpWithEmail(email: String, password: String): EmailResult {
+        checkPassword(password)?.let { return EmailResult.Error(it) }
+        val (code, json) = call("signup", JSONObject().put("email", email.trim()).put("password", password)
+            .put("data", JSONObject().put("signup_platform", "android")))
+        if (code !in 200..299) return EmailResult.Error(friendlyAuthError(code, json.optString("error_code"), json.optString("msg", json.optString("message"))))
+        return if (json.has("access_token")) { storeSession(json); EmailResult.SignedIn } else EmailResult.NeedsCode
+    }
+
+    /** Sign in with email + password. If the email isn't confirmed yet, a new code is sent. */
+    fun signInWithEmail(email: String, password: String): EmailResult {
+        val (code, json) = call("token?grant_type=password", JSONObject().put("email", email.trim()).put("password", password))
+        if (code in 200..299) { storeSession(json); return EmailResult.SignedIn }
+        val errCode = json.optString("error_code")
+        val msg = json.optString("msg", json.optString("error_description", json.optString("message")))
+        if (errCode == "email_not_confirmed" || msg.contains("not confirmed", ignoreCase = true)) {
+            resendSignupCode(email)
+            return EmailResult.NeedsCode
+        }
+        return EmailResult.Error(friendlyAuthError(code, errCode, msg))
+    }
+
+    /** Finish sign-up with the code from the email. */
+    fun verifySignupCode(email: String, code: String): EmailResult = verify("signup", email, code)
+
+    fun resendSignupCode(email: String): String? {
+        val (code, json) = call("resend", JSONObject().put("type", "signup").put("email", email.trim()))
+        return if (code in 200..299) null else friendlyAuthError(code, json.optString("error_code"), json.optString("msg"))
+    }
+
+    /** Forgot password, step 1. Same answer whether or not the account exists. */
+    fun requestPasswordReset(email: String) {
+        try { call("recover", JSONObject().put("email", email.trim())) } catch (_: Exception) { }
+    }
+
+    /** Forgot password, step 2: check the code (signs in), then save the new password. */
+    fun resetPasswordWithCode(email: String, code: String, newPassword: String): EmailResult {
+        checkPassword(newPassword)?.let { return EmailResult.Error(it) }
+        when (val r = verify("recovery", email, code)) {
+            is EmailResult.SignedIn -> {}
+            else -> return r
+        }
+        val token = accessToken ?: return EmailResult.Error("Couldn't sign in. Try again.")
+        val (status, json) = call("user", JSONObject().put("password", newPassword), bearer = token, method = "PUT")
+        if (status !in 200..299) return EmailResult.Error(friendlyAuthError(status, json.optString("error_code"), json.optString("msg")))
+        return EmailResult.SignedIn
+    }
+
+    private fun verify(type: String, email: String, code: String): EmailResult {
+        val token = code.filter { it.isDigit() }
+        if (token.length != 6) return EmailResult.Error("Enter the 6-digit code from the email.")
+        val (status, json) = call("verify", JSONObject().put("type", type).put("email", email.trim()).put("token", token))
+        if (status !in 200..299 || !json.has("access_token")) {
+            return EmailResult.Error(friendlyAuthError(status, json.optString("error_code"), json.optString("msg"), codeStep = true))
+        }
+        storeSession(json)
+        return EmailResult.SignedIn
+    }
+
+    private fun call(path: String, body: JSONObject, bearer: String? = null, method: String = "POST"): Pair<Int, JSONObject> {
+        val rb = body.toString().toRequestBody(JSON)
+        val req = Request.Builder()
+            .url(SupabaseConfig.authUrl(path))
+            .addHeader("apikey", SupabaseConfig.anonKey)
+            .addHeader("Content-Type", "application/json")
+            .apply { if (bearer != null) addHeader("Authorization", "Bearer $bearer") }
+            .method(method, rb)
+            .build()
+        http.newCall(req).execute().use { resp ->
+            val text = resp.body?.string().orEmpty()
+            val json = try { JSONObject(text.ifBlank { "{}" }) } catch (_: Exception) { JSONObject() }
+            return resp.code to json
+        }
+    }
+
     private fun storeSession(json: JSONObject) {
         val access = json.optString("access_token", "")
         val refresh = json.optString("refresh_token", "")
@@ -166,6 +252,29 @@ class AuthManager(private val context: Context) {
     }
 
     companion object {
+        /** Null when the password is OK, otherwise what to fix. */
+        fun checkPassword(p: String): String? = when {
+            p.length < 8 -> "Use at least 8 characters for your password."
+            p.length > 72 -> "Use at most 72 characters."
+            else -> null
+        }
+
+        /** Server answers in plain words. Never shows provider names or raw errors. */
+        fun friendlyAuthError(status: Int, errorCode: String, message: String, codeStep: Boolean = false): String {
+            val m = message.lowercase()
+            return when {
+                codeStep && (status == 403 || "expired" in m || "invalid" in m || errorCode == "otp_expired") ->
+                    "That code didn't work. It may have expired: codes work for 15 minutes, once. Send a new code and try again."
+                errorCode == "invalid_credentials" || "invalid login" in m -> "That email and password don't match."
+                errorCode == "user_already_exists" || "already registered" in m -> "There's already an account with this email. Sign in instead."
+                errorCode == "weak_password" || "weak" in m -> "That password is too easy to guess. Try a longer one."
+                status == 429 || "rate" in m || "seconds" in m -> "Please wait a minute before trying again."
+                "valid email" in m || errorCode == "email_address_invalid" -> "Enter a valid email address."
+                status == 0 || status >= 500 -> "Couldn't reach Trexpanda. Check your connection and try again."
+                else -> "Something went wrong. Please try again."
+            }
+        }
+
         private val REFRESH_LOCK = Any()
         private val JSON = "application/json".toMediaType()
         private const val KEY_ACCESS = "access_token"

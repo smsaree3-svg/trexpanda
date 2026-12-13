@@ -55,6 +55,10 @@ Maintainer: **Harshil Bansal** (took over from the owner, Amit Roda, Dec 2026). 
 - Support center: code is merged, but the database migration `supabase/migrations/20261129_support_center.sql` and
   the Edge Function `support-sync` (deploy with `--no-verify-jwt`) are **not applied yet**. Until then Help & support
   says it is not available. After applying, run the `support-sync` workflow once.
+- Account features (FilesBolt-style Settings window, 6-digit email codes, refer a friend, delete with code): database
+  migration `supabase/migrations/20261213_account_features.sql` and the code email templates in `supabase/email-templates/`
+  are **not applied yet**; the app falls back safely until they are. Custom SMTP (no-reply@trexpanda.com) and Email OTP
+  expiry 900 s still to be set in the auth settings.
 - iPhone 0.3.25 waiting for App Store review. Android live on Google Play.
 - **Supabase usage**: the free plan's data-out (egress) limit was exceeded (9.3 of 5 GB with ~6 users). Grace period
   ends 17 Dec 2026; after that requests can be refused. Find the cause or upgrade the plan before then.

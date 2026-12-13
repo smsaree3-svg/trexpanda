@@ -166,6 +166,99 @@ final class AuthService: NSObject, ObservableObject {
     }
     private var refreshTask: Task<String?, Never>?
 
+    // MARK: Email with 6-digit codes
+    // Sign-up and forgot password send a 6-digit code (15 minutes, once) that is
+    // typed into the app. Never a link. Same templates as the desktop app.
+
+    /// Create an account. Returns true when a code was emailed (the usual case).
+    func signUpWithEmail(email: String, password: String) async throws -> Bool {
+        if let problem = Self.checkPassword(password) { throw AuthError.failed(problem) }
+        let (status, json) = try await send("signup", body: ["email": email, "password": password,
+                                                             "data": ["signup_platform": "ios"]])
+        guard status < 300 else { throw AuthError.failed(Self.friendlyAuthError(status, json)) }
+        if json["access_token"] != nil { try store(json); return false }
+        return true
+    }
+
+    /// Sign in with email + password. Returns false (and sends a new code) when the email isn't confirmed yet.
+    func signInWithEmail(email: String, password: String) async throws -> Bool {
+        let (status, json) = try await send("token?grant_type=password", body: ["email": email, "password": password])
+        if status < 300 { try store(json); return true }
+        let msg = ((json["msg"] as? String) ?? (json["error_description"] as? String) ?? "").lowercased()
+        if (json["error_code"] as? String) == "email_not_confirmed" || msg.contains("not confirmed") {
+            try? await resendSignupCode(email: email)
+            return false
+        }
+        throw AuthError.failed(Self.friendlyAuthError(status, json))
+    }
+
+    func verifySignupCode(email: String, code: String) async throws {
+        try await verify(type: "signup", email: email, code: code)
+    }
+
+    func resendSignupCode(email: String) async throws {
+        let (status, json) = try await send("resend", body: ["type": "signup", "email": email])
+        guard status < 300 else { throw AuthError.failed(Self.friendlyAuthError(status, json)) }
+    }
+
+    /// Same answer whether or not the account exists.
+    func requestPasswordReset(email: String) async {
+        _ = try? await send("recover", body: ["email": email])
+    }
+
+    /// Check the emailed code (this signs in), then save the new password.
+    func resetPassword(email: String, code: String, newPassword: String) async throws {
+        if let problem = Self.checkPassword(newPassword) { throw AuthError.failed(problem) }
+        try await verify(type: "recovery", email: email, code: code)
+        guard let token = accessToken else { throw AuthError.failed("Couldn't sign in. Try again.") }
+        let (status, json) = try await send("user", method: "PUT", body: ["password": newPassword], bearer: token)
+        guard status < 300 else { throw AuthError.failed(Self.friendlyAuthError(status, json)) }
+    }
+
+    private func verify(type: String, email: String, code: String) async throws {
+        let digits = code.filter(\.isNumber)
+        guard digits.count == 6 else { throw AuthError.failed("Enter the 6-digit code from the email.") }
+        let (status, json) = try await send("verify", body: ["type": type, "email": email, "token": digits])
+        guard status < 300, json["access_token"] != nil else {
+            throw AuthError.failed(Self.friendlyAuthError(status, json, codeStep: true))
+        }
+        try store(json)
+    }
+
+    private func send(_ path: String, method: String = "POST", body: [String: Any], bearer: String? = nil) async throws -> (Int, [String: Any]) {
+        var req = URLRequest(url: AppConfig.authURL(path))
+        req.httpMethod = method
+        req.setValue(AppConfig.anonKey, forHTTPHeaderField: "apikey")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if let bearer { req.setValue("Bearer \(bearer)", forHTTPHeaderField: "Authorization") }
+        req.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+        return ((resp as? HTTPURLResponse)?.statusCode ?? 0, json)
+    }
+
+    nonisolated static func checkPassword(_ p: String) -> String? {
+        if p.count < 8 { return "Use at least 8 characters for your password." }
+        if p.count > 72 { return "Use at most 72 characters." }
+        return nil
+    }
+
+    /// Plain words; never shows provider names or raw server text.
+    nonisolated static func friendlyAuthError(_ status: Int, _ json: [String: Any], codeStep: Bool = false) -> String {
+        let code = (json["error_code"] as? String) ?? ""
+        let m = ((json["msg"] as? String) ?? (json["error_description"] as? String) ?? (json["message"] as? String) ?? "").lowercased()
+        if codeStep && (status == 403 || m.contains("expired") || m.contains("invalid") || code == "otp_expired") {
+            return "That code didn't work. It may have expired: codes work for 15 minutes, once. Send a new code and try again."
+        }
+        if code == "invalid_credentials" || m.contains("invalid login") { return "That email and password don't match." }
+        if code == "user_already_exists" || m.contains("already registered") { return "There's already an account with this email. Sign in instead." }
+        if code == "weak_password" || m.contains("weak") { return "That password is too easy to guess. Try a longer one." }
+        if status == 429 || m.contains("rate") || m.contains("seconds") { return "Please wait a minute before trying again." }
+        if code == "email_address_invalid" || m.contains("valid email") { return "Enter a valid email address." }
+        if status == 0 || status >= 500 { return "Couldn't reach Trexpanda. Check your connection and try again." }
+        return "Something went wrong. Please try again."
+    }
+
     func signOut() {
         accessToken = nil; refreshToken = nil; userId = nil; email = nil
         expiresAt = .distantPast

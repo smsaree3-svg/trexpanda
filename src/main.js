@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, Tray, Menu, ipcMain, clipboard, nativeImage, shell, dialog, screen, Notification, systemPreferences } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, globalShortcut, nativeTheme, clipboard, nativeImage, shell, dialog, screen, Notification, systemPreferences } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -9,7 +9,11 @@ const { exec } = require('child_process');
 const { Expander } = require('./expander');
 const { Store, mergeSnippetsForSync, combineUsage, safeFileName, genSnippetId, addsNewSnippets } = require('./store');
 const { charFor, isShortcutChord, K, CAPS_LOCK } = require('./keymap');
+const selection = require('./selection');
+const shellInt = require('./shell-integration');
 const inject = require('./inject');
+const { SuggestNav, isNavKey, NAV_ACCELERATORS } = require('./suggest-nav');
+const { CaretLocator, placePopup } = require('./caret');
 const { fetchTeamLibrary, writeTeamLibrary } = require('./sync');
 const { CloudService } = require('./cloud');
 const entitlements = require('./entitlements');
@@ -27,6 +31,11 @@ try { ({ uIOhook } = require('uiohook-napi')); } catch (err) { uiohookError = er
 
 let store, expander, tray, win;
 let suggestWin = null; // live autocomplete popup
+const suggestNav = new SuggestNav(); // highlighted row in the popup
+const caret = new CaretLocator(); // where the text cursor is (Windows)
+let suggestAnchor = null; // caret rect (DIPs) the open popup is anchored to
+let suggestSeq = 0;       // bumps on every show/hide so a stale caret lookup is dropped
+let navKeysActive = false; // Up/Down/Enter/Tab/Esc are routed to the popup
 let fillWin = null;    // fill-in fields prompt (modal-ish, focusable)
 let fillResolve = null; // resolver for the in-flight fill prompt, if any
 let cloud = null;
@@ -48,6 +57,10 @@ let stats = {
 // Shift / Caps Lock tracking for the global hook.
 const SHIFT_CODES = new Set([42, 54]);
 let shiftDown = false;
+// Modifier keys the user is holding right now (uiohook keycodes), so "Create
+// snippet from selection" can wait for the shortcut keys to be released.
+const MODIFIER_CODES = new Set([29, 3613, 42, 54, 56, 3640, 3675, 3676]);
+const heldModifiers = new Set();
 let capsOn = false;
 // True while WE are injecting keystrokes (Backspaces + paste). The global hook
 // also captures our synthetic events; without this guard those re-enter
@@ -279,11 +292,13 @@ function reconcileHook() {
 }
 
 function onKeyUp(e) {
+  if (MODIFIER_CODES.has(e.keycode)) heldModifiers.delete(e.keycode);
   if (SHIFT_CODES.has(e.keycode)) shiftDown = false;
 }
 
 async function onKeyDown(e) {
   lastKeyAt = Date.now();
+  if (MODIFIER_CODES.has(e.keycode)) heldModifiers.add(e.keycode);
   // Ignore the synthetic keystrokes we inject during an expansion so they don't
   // re-enter the engine and corrupt the buffer / re-fire triggers.
   if (injecting) return;
@@ -309,6 +324,11 @@ async function onKeyDown(e) {
   // deletes a word...). Feeding them to the engine let shortcuts "type" a
   // trigger and fire an expansion; treat them as a context break instead.
   if (isShortcutChord(e)) { expander.reset(); hideSuggest(); return; }
+
+  // While the popup is open, Up/Down/Enter/Tab/Esc belong to it: the global
+  // shortcuts registered in registerNavKeys() handle them (and stop them from
+  // reaching the app). Don't treat them as a context break here.
+  if (navKeysActive && isNavKey(e.keycode, shiftDown)) return;
 
   // Keys that break/adjust the typing context.
   if (e.keycode === K.Backspace) { expander.onBackspace(); refreshSuggestions(settings); return; }
@@ -519,9 +539,10 @@ function copyFileToClipboard(filePath) {
 async function syncNow() {
   const settings = store.getSettings();
   if (!settings.teamSource) {
-    stats.lastSyncError = 'No team source configured.';
+    // Not an error: most people never set a team source. Nothing to sync.
+    stats.lastSyncError = null;
     pushState();
-    return { ok: false, error: stats.lastSyncError };
+    return { ok: true, skipped: true };
   }
   try {
     const { snippets, fetchedAt } = await fetchTeamLibrary(settings.teamSource);
@@ -549,6 +570,8 @@ async function syncCloud() {
   try {
     const st = await cloud.status();
     signedIn = st.signedIn;
+    // Switch to this account's own snippets BEFORE anything is published.
+    if (signedIn && st.user && store.adoptForAccount(st.user.id)) { rebuildEngine(); pushState(); }
   } catch (_) {
     // Offline: keep friends' shared snippets cached and try again later.
     return { ok: false, error: 'Cloud unreachable.' };
@@ -593,7 +616,9 @@ async function syncPersonal() {
   if (!st || !st.signedIn) return { ok: false, error: 'Not signed in.' };
   try {
     store.ensurePersonalIds(); // older snippets have no id and would never upload
-    store.adoptForAccount(st.user && st.user.id); // a different account signed in
+    // A different account signed in: put the previous account's snippets aside
+    // and load this account's own, so nothing crosses between accounts.
+    if (store.adoptForAccount(st.user && st.user.id)) { rebuildEngine(); pushState(); }
     const remote = await cloud.pullSnippets();
     const merged = mergeSnippetsForSync({
       live: store.getPersonal(),
@@ -642,7 +667,9 @@ function scheduleSync() {
 // ---------------------------------------------------------------------------
 
 // Fixed metrics — kept in sync with src/renderer/suggest.html.
-const SUGGEST = { width: 440, rowH: 50, headH: 32, pad: 10, maxItems: 6 };
+// maxRows rows are visible at once; up to maxItems matches can be scrolled through
+// with the arrow keys.
+const SUGGEST = { width: 440, rowH: 50, headH: 32, footH: 26, pad: 10, maxRows: 6, maxItems: 50 };
 
 function createSuggestWindow() {
   if (suggestWin && !suggestWin.isDestroyed()) return suggestWin;
@@ -675,31 +702,100 @@ function createSuggestWindow() {
   return suggestWin;
 }
 
-/** Place the popup near the mouse cursor, flipping/clamping to stay on-screen. */
+/** Size the popup for `count` rows and place it under the caret (or near the mouse). */
 function positionSuggest(count) {
   const w = SUGGEST.width;
-  const h = SUGGEST.headH + Math.min(count, SUGGEST.maxItems) * SUGGEST.rowH + SUGGEST.pad;
-  let pt;
-  try { pt = screen.getCursorScreenPoint(); } catch (_) { pt = { x: 300, y: 300 }; }
-  const area = screen.getDisplayNearestPoint(pt).workArea;
-  let x = pt.x + 14;
-  let y = pt.y + 20;
-  if (x + w > area.x + area.width) x = area.x + area.width - w - 8;
-  if (y + h > area.y + area.height) y = pt.y - h - 8; // flip above the cursor
-  if (x < area.x) x = area.x + 8;
-  if (y < area.y) y = area.y + 8;
-  suggestWin.setBounds({ x: Math.round(x), y: Math.round(y), width: w, height: Math.round(h) });
+  const h = SUGGEST.headH + Math.min(count, SUGGEST.maxRows) * SUGGEST.rowH + SUGGEST.footH + SUGGEST.pad;
+  let mouse;
+  try { mouse = screen.getCursorScreenPoint(); } catch (_) { mouse = { x: 300, y: 300 }; }
+  const ref = suggestAnchor || mouse;
+  const area = screen.getDisplayNearestPoint({ x: Math.round(ref.x), y: Math.round(ref.y) }).workArea;
+  const { x, y } = placePopup({ anchor: suggestAnchor, mouse, width: w, height: h, area });
+  suggestWin.setBounds({ x, y, width: w, height: Math.round(h) });
 }
 
-function showSuggest(sugg) {
+/**
+ * The caret's rect in DIPs (window coordinates), or null. The helper reports
+ * physical pixels; on a scaled display (125%/150%) they must be converted, or
+ * the popup lands far from the caret.
+ */
+async function caretAnchor() {
+  const c = await caret.query();
+  if (!c) return null;
+  let p = { x: c.x, y: c.y };
+  let scale = 1;
+  if (process.platform === 'win32' && typeof screen.screenToDipPoint === 'function') {
+    try { p = screen.screenToDipPoint(p); } catch (_) {}
+    try { scale = screen.getDisplayNearestPoint({ x: Math.round(p.x), y: Math.round(p.y) }).scaleFactor || 1; } catch (_) {}
+  }
+  return { x: p.x, y: p.y, h: c.h / scale };
+}
+
+async function showSuggest(sugg) {
   createSuggestWindow();
+  const seq = ++suggestSeq;
+  // Anchor once, when the popup opens, so it stays put while the user types.
+  if (!suggestWin.isVisible()) {
+    const anchor = await caretAnchor();
+    if (seq !== suggestSeq || !suggestWin || suggestWin.isDestroyed()) return; // hidden or superseded meanwhile
+    suggestAnchor = anchor;
+  }
   positionSuggest(sugg.items.length);
-  suggestWin.webContents.send('suggest-data', sugg);
+  const active = suggestNav.set(sugg.token, sugg.items);
+  registerNavKeys();
+  suggestWin.webContents.send('suggest-data', Object.assign({}, sugg, { active, keyboard: navKeysActive }));
   if (!suggestWin.isVisible()) suggestWin.showInactive(); // show WITHOUT focusing
 }
 
 function hideSuggest() {
+  suggestSeq++;
+  suggestAnchor = null;
+  unregisterNavKeys();
+  suggestNav.clear();
   if (suggestWin && !suggestWin.isDestroyed() && suggestWin.isVisible()) suggestWin.hide();
+}
+
+function sendActive() {
+  if (suggestWin && !suggestWin.isDestroyed()) suggestWin.webContents.send('suggest-active', suggestNav.index);
+}
+
+/**
+ * Take over Up/Down/Enter/Tab/Esc while the popup is open, so the user can pick
+ * a snippet from the keyboard (type "/new", arrow to "/newnan", press Enter).
+ * The popup never takes focus, so these are global shortcuts: the OS hands the
+ * key to us instead of the app being typed in. If any key can't be registered
+ * (another app holds it), keyboard picking is skipped and clicking still works.
+ */
+function registerNavKeys() {
+  if (navKeysActive) return;
+  const bindings = [
+    [NAV_ACCELERATORS.up, () => { suggestNav.move(-1); sendActive(); }],
+    [NAV_ACCELERATORS.down, () => { suggestNav.move(1); sendActive(); }],
+    [NAV_ACCELERATORS.close, () => { expander.reset(); hideSuggest(); }],
+    ...NAV_ACCELERATORS.pick.map((acc) => [acc, () => {
+      const it = suggestNav.current();
+      if (it) insertSuggestion(it.trigger); else hideSuggest();
+    }]),
+  ];
+  const done = [];
+  try {
+    for (const [acc, fn] of bindings) {
+      if (!globalShortcut.register(acc, fn)) throw new Error('Could not register ' + acc);
+      done.push(acc);
+    }
+    navKeysActive = true;
+  } catch (err) {
+    for (const acc of done) { try { globalShortcut.unregister(acc); } catch (_) {} }
+    navKeysActive = false;
+    console.warn('Suggestion keyboard navigation unavailable:', err && err.message);
+  }
+}
+
+function unregisterNavKeys() {
+  if (!navKeysActive) return;
+  navKeysActive = false;
+  const accs = [NAV_ACCELERATORS.up, NAV_ACCELERATORS.down, NAV_ACCELERATORS.close, ...NAV_ACCELERATORS.pick];
+  for (const acc of accs) { try { globalShortcut.unregister(acc); } catch (_) {} }
 }
 
 /** Only pop up for a token that begins a trigger and reads like one. */
@@ -793,7 +889,7 @@ function refreshSuggestions(settings) {
   if (!settings || settings.showSuggestions === false) { hideSuggest(); return; }
   const sugg = expander.suggestions(SUGGEST.maxItems);
   if (!sugg.items.length || !shouldSuggest(sugg.token)) { hideSuggest(); return; }
-  showSuggest(sugg);
+  showSuggest(sugg).catch((err) => console.error('Suggestion popup failed:', err));
 }
 
 /** Insert the snippet the user clicked in the popup. */
@@ -867,6 +963,16 @@ function hintStillRunning() {
   } catch (_) {}
 }
 
+/**
+ * Appearance: 'system' (default) follows the OS, or force 'light' / 'dark'.
+ * Setting nativeTheme.themeSource makes `prefers-color-scheme` in every window
+ * (main, suggestion popup, fill-in prompt) follow the choice, so the CSS needs
+ * only one light and one dark palette.
+ */
+function applyTheme(theme) {
+  try { nativeTheme.themeSource = ['light', 'dark'].includes(theme) ? theme : 'system'; } catch (_) {}
+}
+
 function createWindow() {
   if (win && !win.isDestroyed()) { win.show(); win.focus(); return; }
   win = new BrowserWindow({
@@ -875,6 +981,8 @@ function createWindow() {
     show: true,
     title: 'Trexpanda',
     icon: path.join(__dirname, '..', 'assets', 'icon.png'),
+    // Match the page background so the window doesn't flash before it paints.
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#1E1E1E' : '#FFFFFF',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -890,7 +998,130 @@ function createWindow() {
   });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   win.on('closed', () => { win = null; hintStillRunning(); });
-  win.webContents.on('did-finish-load', pushState);
+  win.webContents.on('did-finish-load', () => { pushState(); flushPrefill(); });
+}
+
+// ---------------------------------------------------------------------------
+// Create snippet from selection (global shortcut) / from copied text (tray)
+// ---------------------------------------------------------------------------
+
+let pendingPrefill = null; // { text, html } waiting for the window to load
+let registeredHotkey = '';
+let capturing = false;
+
+function flushPrefill() {
+  if (!pendingPrefill || !win || win.isDestroyed() || win.webContents.isLoading()) return;
+  win.webContents.send('prefill-snippet', pendingPrefill);
+  pendingPrefill = null;
+}
+
+/** Open the New snippet editor with this text filled in as what it expands to. */
+function openNewSnippetWith(sel, hint) {
+  pendingPrefill = { text: sel.text || '', html: sel.html || '', attachment: sel.attachment || null, hint: hint || sel.hint || '' };
+  createWindow();
+  if (win && !win.isDestroyed()) {
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+  }
+  flushPrefill();
+}
+
+async function createSnippetFromSelection() {
+  if (capturing) return;
+  capturing = true;
+  try {
+    let sel = { text: '', html: '' };
+    if (inject.available()) {
+      injecting = true; // our Ctrl+C must not reach the expansion engine
+      try {
+        sel = await selection.captureSelection({
+          clipboard,
+          sendCopy: () => inject.copy(),
+          modifiersDown: () => (hookRunning ? heldModifiers.size > 0 : null),
+        });
+      } finally {
+        injecting = false;
+        expander.reset();
+      }
+    }
+    const label = selection.hotkeyLabel(registeredHotkey, process.platform);
+    openNewSnippetWith(sel, sel.text || sel.html ? ''
+      : 'No selected text was found. Select text in any app, then press ' + label + ', or paste it here.');
+  } catch (err) {
+    console.error('Create snippet from selection failed:', err && err.message);
+  } finally {
+    capturing = false;
+  }
+}
+
+function createSnippetFromClipboard() {
+  const sel = selection.readClipboard(clipboard);
+  openNewSnippetWith(sel, sel.text || sel.html ? '' : 'Nothing is copied right now. Type or paste what this snippet should insert.');
+}
+
+/**
+ * Act on how Trexpanda was launched: Explorer's "Create snippet from this file",
+ * a trexpanda:// link from the browser extension, or "Open Trexpanda".
+ */
+function handleLaunch(req) {
+  if (!req) return false;
+  if (req.kind === 'file') openNewSnippetWith(shellInt.fileToPrefill(req.path));
+  else if (req.kind === 'link') openNewSnippetWith({ text: req.text || '' });
+  else if (req.kind === 'clipboard') createSnippetFromClipboard();
+  else createWindow();
+  return true;
+}
+
+/** Add (or remove) the "Trexpanda" submenu in File Explorer's right-click menu. */
+function applyExplorerMenu() {
+  if (process.platform !== 'win32' || !app.isPackaged) return;
+  const { execFile } = require('child_process');
+  const cmds = store.getSettings().explorerMenu === false
+    ? [shellInt.explorerMenuRemoveCommand()]
+    : shellInt.explorerMenuCommands(process.execPath);
+  (function next(i) {
+    if (i >= cmds.length) return;
+    execFile('reg', cmds[i], { windowsHide: true }, () => next(i + 1));
+  })(0);
+}
+
+/** Opt-in (Windows 11): full right-click menu for the whole PC, then restart Explorer. */
+function applyFullMenu(on) {
+  if (!shellInt.isWindows11(process.platform, os.release())) return;
+  const { execFile, spawn } = require('child_process');
+  const [cmd] = shellInt.fullMenuCommands(on);
+  execFile('reg', cmd, { windowsHide: true }, () => {
+    execFile('taskkill', ['/f', '/im', 'explorer.exe'], { windowsHide: true }, () => {
+      setTimeout(() => {
+        try { spawn('explorer.exe', [], { detached: true, stdio: 'ignore' }).unref(); } catch (_) {}
+      }, 800);
+    });
+  });
+}
+
+function registerProtocol() {
+  try {
+    if (process.platform === 'win32' && !app.isPackaged) return; // dev runs would register electron.exe
+    if (!app.isDefaultProtocolClient(shellInt.PROTOCOL)) app.setAsDefaultProtocolClient(shellInt.PROTOCOL);
+  } catch (err) {
+    console.error('Could not register trexpanda links:', err && err.message);
+  }
+}
+
+/** Register (or re-register) the "Create snippet from selection" shortcut. */
+function applyCreateHotkey() {
+  const want = selection.hotkeyFor(store.getSettings().createHotkey);
+  if (want === registeredHotkey) return;
+  if (registeredHotkey) { try { globalShortcut.unregister(registeredHotkey); } catch (_) {} }
+  registeredHotkey = '';
+  if (!want) return;
+  try {
+    if (globalShortcut.register(want, () => { createSnippetFromSelection(); })) registeredHotkey = want;
+    else console.error('Create-snippet shortcut is in use by another app:', want);
+  } catch (err) {
+    console.error('Could not register create-snippet shortcut:', err && err.message);
+  }
 }
 
 function trayIcon() {
@@ -927,10 +1158,73 @@ function installUpdateNow() {
   }
 }
 
+/**
+ * "Check for updates" (Settings, Help menu, tray). Same channel as the automatic
+ * check; a found update downloads in the background and the result says so.
+ * Returns { status: 'latest' | 'downloading' | 'ready' | 'unavailable' | 'error', version?, message? }.
+ */
+let updateCheckInFlight = null;
+async function checkForUpdatesNow() {
+  const current = app.getVersion();
+  if (pendingUpdate) return { status: 'ready', version: pendingUpdate, current };
+  if (!app.isPackaged) return { status: 'unavailable', current, message: 'Updates are only checked in the installed app.' };
+  let autoUpdater;
+  try { ({ autoUpdater } = require('electron-updater')); } catch (_) {
+    return { status: 'unavailable', current, message: 'Updating is not available in this copy. Download the latest version from trexpanda.com.' };
+  }
+  try {
+    updateCheckInFlight = updateCheckInFlight || autoUpdater.checkForUpdates();
+    const r = await updateCheckInFlight;
+    const latest = r && r.updateInfo && r.updateInfo.version;
+    if (pendingUpdate) return { status: 'ready', version: pendingUpdate, current };
+    if (latest && isNewerVersion(latest, current)) return { status: 'downloading', version: latest, current };
+    return { status: 'latest', current };
+  } catch (err) {
+    return { status: 'error', current, message: 'Could not check for updates. Check your internet connection and try again.' };
+  } finally {
+    updateCheckInFlight = null;
+  }
+}
+
+/** True when version a (e.g. "0.3.28") is newer than b. Pre-release tags are ignored. */
+function isNewerVersion(a, b) {
+  const parse = (v) => String(v || '').replace(/^v/, '').split('-')[0].split('.').map((n) => parseInt(n, 10) || 0);
+  const x = parse(a); const y = parse(b);
+  for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); }
+  return false;
+}
+
+/** Open the main window and ask it to do something (from the menu or tray). */
+function sendMenuAction(action) {
+  createWindow();
+  const go = () => { if (win && !win.isDestroyed()) win.webContents.send('menu-action', action); };
+  if (win && win.webContents.isLoading()) win.webContents.once('did-finish-load', () => setTimeout(go, 150));
+  else go();
+}
+
+/**
+ * Windows/Linux: no File/Edit/View/Window/Help bar; it added nothing (copy,
+ * paste, undo and select-all work in text boxes without it). Check for
+ * updates lives in Settings and the tray menu. macOS keeps a minimal menu
+ * because Cmd+C / Cmd+V / Cmd+Q only work through the menu there.
+ */
+function buildAppMenu() {
+  if (process.platform !== 'darwin') { Menu.setApplicationMenu(null); return; }
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    { role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' },
+    { label: 'Help', submenu: [
+      { label: 'Check for updates…', click: () => sendMenuAction('check-updates') },
+      { label: 'Keyboard shortcuts', click: () => sendMenuAction('shortcuts') },
+      { label: 'Report a problem…', click: () => sendMenuAction('support') },
+    ] },
+  ]));
+}
+
 function refreshTrayMenu() {
   const settings = store.getSettings();
   const menu = Menu.buildFromTemplate([
     { label: 'Open Snippet Manager', click: () => createWindow() },
+    { label: 'New snippet from copied text', click: () => createSnippetFromClipboard() },
     { type: 'separator' },
     {
       label: settings.enabled ? 'Expansion: On' : 'Expansion: Off',
@@ -939,6 +1233,7 @@ function refreshTrayMenu() {
       click: () => { store.setSettings({ enabled: !settings.enabled }); reconcileHook(); refreshTrayMenu(); pushState(); },
     },
     { label: 'Sync team library now', click: () => syncNow() },
+    { label: 'Check for updates…', click: () => sendMenuAction('check-updates') },
     ...(pendingUpdate ? [{ type: 'separator' }, { label: `Restart to update to ${pendingUpdate}`, click: () => installUpdateNow() }] : []),
     { type: 'separator' },
     { label: 'Quit', click: () => { stopHook(); app.quit(); } },
@@ -990,6 +1285,7 @@ function pushState() {
     team: store.getTeamCache(),
     settings: store.getSettings(),
     version: app.getVersion(),
+    pendingUpdate,
     stats,
     plan: currentPlan(),
     usage: combinedUsage(),
@@ -1001,6 +1297,8 @@ function pushState() {
       hookError: uiohookError ? String(uiohookError.message || uiohookError) : null,
       macAccessibility: macTrusted,
       cloudConfigured: !!(cloud && cloud.configured()),
+      createHotkey: registeredHotkey ? selection.hotkeyLabel(registeredHotkey, process.platform) : '',
+      windows11: shellInt.isWindows11(process.platform, os.release()),
     },
   });
 }
@@ -1027,6 +1325,8 @@ function registerIpc() {
       hookError: uiohookError ? String(uiohookError.message || uiohookError) : null,
       macAccessibility: macTrusted,
       cloudConfigured: !!(cloud && cloud.configured()),
+      createHotkey: registeredHotkey ? selection.hotkeyLabel(registeredHotkey, process.platform) : '',
+      windows11: shellInt.isWindows11(process.platform, os.release()),
     },
   }));
 
@@ -1051,12 +1351,20 @@ function registerIpc() {
     return { ok: true };
   });
 
+  ipcMain.handle('check-updates', () => checkForUpdatesNow());
+  ipcMain.handle('install-update', () => { if (pendingUpdate) installUpdateNow(); return { ok: !!pendingUpdate }; });
+
   ipcMain.handle('save-settings', (_e, next) => {
     const s = next && typeof next === 'object' ? next : {};
+    const fullMenuBefore = !!store.getSettings().fullContextMenu;
     store.setSettings(s);
+    if (typeof s.theme === 'string') applyTheme(s.theme);
     rebuildEngine();
     reconcileHook(); // start/stop the keyboard hook to match the new enabled state
     refreshTrayMenu();
+    applyCreateHotkey();
+    if (typeof s.explorerMenu === 'boolean') applyExplorerMenu();
+    if (typeof s.fullContextMenu === 'boolean' && s.fullContextMenu !== fullMenuBefore) applyFullMenu(s.fullContextMenu);
     scheduleSync();
     if (typeof s.launchAtLogin === 'boolean') {
       applyLoginItem(s.launchAtLogin);
@@ -1099,6 +1407,20 @@ function registerIpc() {
       const { url } = await cloud.startCheckout();
       if (url) shell.openExternal(url);
       return { url, opened: !!url };
+    },
+    // -- account -----------------------------------------------------------
+    // Invite codes are tied to this computer so one PC can't farm rewards.
+    useReferralCode: (code) => cloud.useReferralCode(code, store.getDeviceId()),
+    // Download my data: what the server keeps, plus what's on this computer.
+    downloadMyData: async () => {
+      let server = null;
+      try { server = await cloud.exportMyData(); } catch (err) { server = { error: String((err && err.message) || err) }; }
+      const settings = { ...store.getSettings() };
+      return {
+        app: 'Trexpanda', version: app.getVersion(), exported_at: new Date().toISOString(),
+        account: server,
+        on_this_computer: { snippets: store.getPersonal(), settings, usage: store.getUsageStats() },
+      };
     },
     // -- support center ----------------------------------------------------
     supportDiagnostics: () => supportDiagnostics(),
@@ -1168,7 +1490,10 @@ function registerIpc() {
         return { ok: true, data: await cloudLocal[method](...callArgs) };
       }
       if (cloudMethodAllowed(method)) {
-        return { ok: true, data: await cloud[method](...callArgs) };
+        const data = await cloud[method](...callArgs);
+        // After Google sign-in in the browser, bring the app back to the front.
+        if (method === 'signInWithGoogle' && data && data.ok) createWindow();
+        return { ok: true, data };
       }
       return { ok: false, error: 'Unknown cloud method: ' + method };
     } catch (err) {
@@ -1207,6 +1532,7 @@ function registerIpc() {
   // Live autocomplete popup: renderer tells us which suggestion was clicked.
   ipcMain.on('suggest-pick', (_e, trigger) => { insertSuggestion(trigger); });
   ipcMain.on('suggest-dismiss', () => { expander.reset(); hideSuggest(); });
+  ipcMain.on('suggest-hover', (_e, i) => { suggestNav.select(i); });
 
   // Fill-in fields prompt: the renderer returns the filled values or cancels.
   ipcMain.on('fill-submit', (_e, values) => { if (fillResolve) fillResolve(values || {}); });
@@ -1217,14 +1543,27 @@ function registerIpc() {
 // Lifecycle
 // ---------------------------------------------------------------------------
 
+let appReady = false;
+let launchRequest = null; // how this launch was started (file, link), handled once ready
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
 } else {
-  app.on('second-instance', () => createWindow());
+  app.on('second-instance', (_e, argv) => {
+    if (!appReady) return;
+    if (!handleLaunch(shellInt.parseLaunch(argv))) createWindow();
+  });
+  // Mac: trexpanda:// links arrive as an event (possibly before the app is ready).
+  app.on('open-url', (e, url) => {
+    e.preventDefault();
+    const req = shellInt.parseLink(url);
+    if (appReady) handleLaunch(req); else launchRequest = req;
+  });
 
   app.whenReady().then(() => {
     initStore();
+    applyTheme(store.getSettings().theme);
+    try { buildAppMenu(); } catch (err) { console.error('Menu failed:', err); }
     try { cloud = new CloudService(storeBackend); } catch (err) { console.error('Cloud init failed:', err); cloud = null; }
     if (!cloud || !cloud.configured()) {
       // Expansion, sign-in, and the trial all require the cloud config. If a
@@ -1238,6 +1577,9 @@ if (!gotLock) {
     rebuildEngine();
     registerIpc();
     buildTray();
+    applyCreateHotkey();
+    applyExplorerMenu();
+    registerProtocol();
     // Start with the computer by default (once for existing installs too; the
     // user can still switch it off in Settings), and when started that way stay
     // quietly in the tray instead of opening the window.
@@ -1248,8 +1590,12 @@ if (!gotLock) {
     applyLoginItem(store.getSettings().launchAtLogin);
     let startedAtLogin = process.argv.includes('--hidden');
     try { if (process.platform === 'darwin' && app.getLoginItemSettings().wasOpenedAtLogin) startedAtLogin = true; } catch (_) {}
-    if (!startedAtLogin) createWindow();
+    appReady = true;
+    if (!launchRequest) launchRequest = shellInt.parseLaunch(process.argv);
+    if (launchRequest) { handleLaunch(launchRequest); launchRequest = null; }
+    else if (!startedAtLogin) createWindow();
     createSuggestWindow(); // pre-warm the popup so first show is instant
+    caret.start(); // Windows: caret-position helper, so the popup opens at the text cursor
 
     if (store.getSettings().enabled) startHook();
     scheduleSync();
@@ -1269,6 +1615,7 @@ if (!gotLock) {
         autoUpdater.on('update-downloaded', (info) => {
           pendingUpdate = info.version;
           refreshTrayMenu();
+          pushState(); // Settings then offers Restart to update
           if (notified) return; // once, not every check
           notified = true;
           try {
@@ -1297,5 +1644,6 @@ if (!gotLock) {
   });
 
   app.on('activate', () => createWindow());
-  app.on('before-quit', () => { stopHook(); monitor.flush(); });
+  app.on('before-quit', () => { caret.stop(); unregisterNavKeys(); stopHook(); monitor.flush(); if (cloud) cloud.cancelGoogleSignIn(); });
+  app.on('will-quit', () => { try { globalShortcut.unregisterAll(); } catch (_) {} });
 }

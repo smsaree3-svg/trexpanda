@@ -192,6 +192,24 @@ jobs:
             release/*.dmg
             release/*.zip
 
+      # Test builds (run by hand on a branch): also put the Windows installer on a
+      # DRAFT release so it can be fetched through the releases API and copied to
+      # a tester's Desktop. Drafts create no tag, are hidden from the public, and
+      # are ignored by auto-update, the website and android-release.yml.
+      - name: Attach test installer to a draft release
+        if: ${{ !startsWith(github.ref, 'refs/tags/') && matrix.platform == 'win' }}
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Test build ${{ github.run_number }} (${{ github.ref_name }})
+          tag_name: test-build-${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          draft: true
+          prerelease: true
+          make_latest: false
+          fail_on_unmatched_files: false
+          files: |
+            release/Trexpanda-Setup.exe
+
       - name: Publish to GitHub Releases
         if: ${{ startsWith(github.ref, 'refs/tags/') }}
         uses: softprops/action-gh-release@v2
