@@ -47,10 +47,27 @@ jobs:
           node -e "const fs=require('fs');fs.writeFileSync('src/cloud/cloud-config.json',JSON.stringify({url:process.env.SUPABASE_URL||'',anonKey:process.env.SUPABASE_ANON_KEY||''},null,2)+'\n');"
           node -e "const c=require('./src/cloud/cloud-config.json');console.log('cloud-config bundled — url set:',!!c.url,'| anonKey set:',!!c.anonKey);"
 
-      - name: Set version from tag
-        if: startsWith(github.ref, 'refs/tags/')
+      # VERSION lives only in package.json. A release tag must match it exactly
+      # (no silent override). Builds run by hand get "<ver>-test.<run>" so a test
+      # installer can never be mistaken for a release, and the real release of
+      # the same version still counts as newer for auto-update.
+      - name: Check and set version
+        id: ver
         shell: bash
-        run: npm version --no-git-tag-version --allow-same-version "${GITHUB_REF_NAME#v}"
+        run: |
+          VER=$(node -p "require('./package.json').version")
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            if [ "${GITHUB_REF_NAME}" != "v$VER" ]; then
+              echo "::error title=Version mismatch::Tag ${GITHUB_REF_NAME} does not match package.json version $VER. Bump package.json on main first."
+              exit 1
+            fi
+            BUILD_VER="$VER"
+          else
+            BUILD_VER="$VER-test.${GITHUB_RUN_NUMBER}"
+            npm version --no-git-tag-version --allow-same-version "$BUILD_VER"
+          fi
+          echo "version=$BUILD_VER" >> "$GITHUB_OUTPUT"
+          echo "Building Trexpanda $BUILD_VER from ${GITHUB_REF_NAME} at ${GITHUB_SHA}"
 
       - name: Install dependencies
         run: npm install
@@ -181,6 +198,20 @@ jobs:
           msg=$(sed -e 's/%/%25/g' "$RUNNER_TEMP/err.txt" | awk '{printf "%s%%0A", $0}')
           echo "::error title=Build failure::${msg}"
 
+      # Versioned copies of the installers (the fixed names stay for the website
+      # download links and auto-update), plus a SHA-256 to check the hand-over.
+      - name: Name installers with the version
+        shell: bash
+        run: |
+          V="${{ steps.ver.outputs.version }}"
+          cd release
+          [ -f Trexpanda-Setup.exe ] && cp Trexpanda-Setup.exe "Trexpanda-Setup-$V.exe"
+          [ -f Trexpanda.dmg ] && cp Trexpanda.dmg "Trexpanda-$V.dmg"
+          for f in Trexpanda-Setup-$V.exe Trexpanda-$V.dmg; do
+            [ -f "$f" ] && { if command -v sha256sum >/dev/null; then sha256sum "$f"; else shasum -a 256 "$f"; fi; } | awk '{print $1}' > "$f.sha256" && echo "$f sha256 $(cat "$f.sha256")"
+          done
+          true
+
       - name: Upload installers as artifacts
         if: ${{ !startsWith(github.ref, 'refs/tags/') }}
         uses: actions/upload-artifact@v4
@@ -191,6 +222,40 @@ jobs:
             release/*.exe
             release/*.dmg
             release/*.zip
+
+      # Test builds (run by hand): put the versioned Windows installer on a DRAFT
+      # release so it can be fetched through the releases API and copied to a
+      # tester's Desktop. Drafts create no tag, are hidden from the public, and
+      # are ignored by auto-update, the website and android-release.yml.
+      - name: Release notes for the test build
+        if: ${{ !startsWith(github.ref, 'refs/tags/') && matrix.platform == 'win' }}
+        shell: bash
+        run: |
+          V="${{ steps.ver.outputs.version }}"
+          {
+            echo "Version: $V"
+            echo "Branch: ${GITHUB_REF_NAME}"
+            echo "Commit: ${GITHUB_SHA}"
+            echo "Installer: Trexpanda-Setup-$V.exe"
+            echo "SHA-256: $(cat "release/Trexpanda-Setup-$V.exe.sha256" 2>/dev/null)"
+          } > "$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/notes.md"
+
+      - name: Attach test installer to a draft release
+        if: ${{ !startsWith(github.ref, 'refs/tags/') && matrix.platform == 'win' }}
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Test build ${{ steps.ver.outputs.version }} (${{ github.ref_name }})
+          tag_name: test-${{ steps.ver.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          body_path: ${{ runner.temp }}/notes.md
+          draft: true
+          prerelease: true
+          make_latest: false
+          fail_on_unmatched_files: false
+          files: |
+            release/Trexpanda-Setup-${{ steps.ver.outputs.version }}.exe
+            release/Trexpanda-Setup-${{ steps.ver.outputs.version }}.exe.sha256
 
       - name: Publish to GitHub Releases
         if: ${{ startsWith(github.ref, 'refs/tags/') }}
@@ -206,7 +271,10 @@ jobs:
           fail_on_unmatched_files: false
           files: |
             release/Trexpanda-Setup.exe
+            release/Trexpanda-Setup-${{ steps.ver.outputs.version }}.exe
             release/Trexpanda.dmg
+            release/Trexpanda-${{ steps.ver.outputs.version }}.dmg
+            release/*.sha256
             release/Trexpanda.zip
             release/latest.yml
             release/latest-mac.yml
