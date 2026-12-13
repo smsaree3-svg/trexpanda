@@ -319,16 +319,15 @@ var TrexEmails = (function () {
     function t(title, blocks) { return card({ title: title, blocks: blocks }).html; }
     var never = { small: 'Never share this code or link. Trexpanda will never ask you for it.' };
     return {
-      'confirm-signup': { subject: 'Confirm your Trexpanda email', html: t('Confirm your email', [
-        { p: 'Welcome to Trexpanda. Confirm this is your email to finish creating your account.' },
-        { button: 'Confirm my email', url: '{{ .ConfirmationURL }}' },
-        { small: 'The link works once.' },
+      'confirm-signup': { subject: 'Your Trexpanda code: {{ .Token }}', html: t('Confirm your email', [
+        { p: 'Welcome to Trexpanda. Enter this code in the app to finish creating your account:' }, { code: '{{ .Token }}' },
+        { small: 'The code works for 15 minutes, once.' },
         { small: 'Didn\'t sign up? You can ignore this email.' }, never]) },
       'reset-password': { subject: 'Reset your Trexpanda password', html: t('Reset your password', [
-        { p: 'Someone asked to reset the password for your Trexpanda account.' },
-        { button: 'Choose a new password', url: '{{ .SiteURL }}/reset-password/?token_hash={{ .TokenHash }}&type=recovery' },
-        { p: 'Or, if a page asks for a code, enter this one:' }, { code: '{{ .Token }}' },
-        { small: 'The link and the code work for one hour. Didn\'t ask? You can ignore this email. Your password stays the same.' }, never]) },
+        { p: 'Someone asked to reset the password for your Trexpanda account. Enter this code in Trexpanda to choose a new password:' },
+        { code: '{{ .Token }}' },
+        { small: 'Using an older version of Trexpanda? <a href="{{ .SiteURL }}/reset-password/?token_hash={{ .TokenHash }}&amp;type=recovery" style="color:#2F6BFF">Choose a new password on the website</a> instead.' },
+        { small: 'The code works for 15 minutes, once. Didn\'t ask? You can ignore this email. Your password stays the same.' }, never]) },
       'change-email': { subject: 'Confirm your new Trexpanda email', html: t('Confirm your email change', [
         { p: 'Confirm that you want to change your Trexpanda account email from <b>{{ .Email }}</b> to <b>{{ .NewEmail }}</b>.' },
         { button: 'Confirm the change', url: '{{ .ConfirmationURL }}' },
@@ -336,6 +335,11 @@ var TrexEmails = (function () {
       'reauthentication': { subject: 'Confirm it\'s you', html: t('Confirm it\'s you', [
         { p: 'Enter this code in Trexpanda to continue:' }, { code: '{{ .Token }}' },
         { small: 'If this wasn\'t you, change your password now.' }, never]) },
+      // Sent when the app asks for a code to confirm a big step (delete account).
+      'magic-link': { subject: 'Your Trexpanda code: {{ .Token }}', html: t('Confirm it\'s you', [
+        { p: 'Enter this code in Trexpanda to continue:' }, { code: '{{ .Token }}' },
+        { small: 'The code works for 15 minutes, once.' },
+        { small: 'If this wasn\'t you, change your password now and contact support.' }, never]) },
     };
   }
 

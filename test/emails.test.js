@@ -18,11 +18,15 @@ ok('Apps Script templates are identical to the console\'s');
 // 2. The sign-in templates in git are up to date.
 const { files, dir } = require('../scripts/build-auth-templates.js');
 for (const [name, body] of Object.entries(files())) {
-  assert.strictEqual(fs.readFileSync(path.join(dir, name), 'utf8'), body, name + ' is out of date: run node scripts/build-auth-templates.js');
+  assert.strictEqual(fs.readFileSync(path.join(dir, name), 'utf8').replace(/\r\n/g, '\n'), body, name + ' is out of date: run node scripts/build-auth-templates.js');
 }
 const auth = T.authTemplates();
 assert(auth['reset-password'].html.includes('{{ .SiteURL }}/reset-password/?token_hash={{ .TokenHash }}&amp;type=recovery'), 'reset link must keep the token-hash flow');
-assert(auth['confirm-signup'].html.includes('{{ .ConfirmationURL }}'));
+// Sign-up and delete account use a 6-digit code typed into the app, never a link.
+assert(auth['confirm-signup'].html.includes('{{ .Token }}') && !auth['confirm-signup'].html.includes('{{ .ConfirmationURL }}'), 'sign-up email sends a code, not a link');
+assert(/15 minutes, once/.test(auth['confirm-signup'].html), 'sign-up code: 15 minutes, once');
+assert(auth['reset-password'].html.includes('{{ .Token }}') && /15 minutes/.test(auth['reset-password'].html), 'reset code: 15 minutes');
+assert(auth['magic-link'].html.includes('{{ .Token }}'), 'delete-account code email');
 assert(auth.reauthentication.html.includes('{{ .Token }}'));
 assert(auth['change-email'].html.includes('{{ .NewEmail }}'));
 ok('sign-in templates generated and carry the right placeholders');

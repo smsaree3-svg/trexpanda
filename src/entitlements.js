@@ -146,7 +146,7 @@ function computeAccess(s) {
     isPaid,                                 // Pro powers (subscription OR grant)
     hasAccess,                              // may use the expander right now
     canAdd: isPaid || trialing,             // creating NEW snippets stays Pro/trial-only
-    canExport: isPaid,                      // export is paid-only (off during trial)
+    canExport: true,                        // everyone can take their own snippets out
     trialEndsAt,                            // epoch ms | null
     trialDaysLeft,
     // Metered free tier (expired users only; null/0 otherwise).
@@ -168,7 +168,7 @@ function hasAccess(desc) {
 function unknown() {
   return {
     state: 'signed_out', signedIn: false, isAdmin: false,
-    isPaid: false, hasAccess: false, canAdd: false, canExport: false,
+    isPaid: false, hasAccess: false, canAdd: false, canExport: true,
     trialEndsAt: null, trialDaysLeft: 0,
     dailyLimit: null, dailyUsed: 0, dailyRemaining: null,
     unlockedUntil: null, subStatus: null, currentPeriodEnd: null,
