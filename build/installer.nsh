@@ -92,13 +92,40 @@
   ${endIf}
 !macroend
 
-; Remove Trexpanda's per-user right-click menu and trexpanda:// link handler when
-; the app is uninstalled. Skipped during auto-updates (the old version is
-; uninstalled then too); the new version re-adds both when it starts.
+; Uninstall = complete uninstall (decided by the maintainer, Dec 2026): remove
+; everything Trexpanda left on this PC for this Windows user, so a reinstall
+; starts signed out with no snippets or settings:
+;   - the app data folder (%APPDATA%\Trexpanda: sign-in session and tokens,
+;     cached snippets, settings, logs), the update cache, temp files (snippet
+;     attachments copied to %TEMP%\trexpanda) and the install log,
+;   - the start-with-Windows entry, the right-click menu and trexpanda:// links.
+; Data in the user's online account is not touched.
+; Skipped for updates: every install over an existing version (auto-update or a
+; manual reinstall) runs the old uninstaller with --updated, so updates keep
+; everything.
 !macro customUnInstall
   ${ifNot} ${isUpdated}
+    ; app data is always per user, also when Trexpanda was installed for all users
+    ${if} $installMode == "all"
+      SetShellVarContext current
+    ${endIf}
     DeleteRegKey HKCU "Software\Classes\*\shell\Trexpanda"
     DeleteRegKey HKCU "Software\Classes\trexpanda"
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${APP_ID}"
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${PRODUCT_NAME}"
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "electron.app.${PRODUCT_NAME}"
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "${APP_ID}"
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "${PRODUCT_NAME}"
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "electron.app.${PRODUCT_NAME}"
+    RMDir /r "$APPDATA\${PRODUCT_NAME}"
+    RMDir /r "$APPDATA\trexpanda"
+    RMDir /r "$LOCALAPPDATA\${PRODUCT_NAME}"
+    RMDir /r "$LOCALAPPDATA\trexpanda-updater"
+    RMDir /r "$TEMP\trexpanda"
+    Delete "$TEMP\trexpanda-install.log"
+    ${if} $installMode == "all"
+      SetShellVarContext all
+    ${endIf}
   ${endIf}
 !macroend
 
