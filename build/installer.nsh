@@ -16,8 +16,11 @@
 !include nsDialogs.nsh
 
 !macro customCheckAppRunning
+  Var /GLOBAL trexUpdating
+  StrCpy $trexUpdating 0
   ${if} ${isUpdated}
     ; an auto-update: the app is already quitting by itself
+    StrCpy $trexUpdating 1
     Sleep 500
   ${endIf}
 
@@ -35,7 +38,9 @@
     nsExec::Exec `"$SYSDIR\cmd.exe" /c taskkill /f /t /im "${APP_EXECUTABLE_FILENAME}"`
     Pop $0
     ${if} $R1 == 2
+    ${andIf} $trexUpdating == 0
       ; second round: allow the one-time admin prompt if something survives
+      ; (never during an automatic update: that must stay silent, no UAC prompt)
       nsExec::Exec `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\trex-close.ps1" -InstDir "$INSTDIR" -Elevate`
     ${else}
       nsExec::Exec `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\trex-close.ps1" -InstDir "$INSTDIR"`
@@ -118,6 +123,7 @@
     Var /GLOBAL trexCbLogin
     Var /GLOBAL trexCbMenu
     Var /GLOBAL trexCbDesktop
+    Var /GLOBAL trexCbUpdate
     !insertmacro MUI_HEADER_TEXT "Additional tasks" "Pick how Trexpanda works on this PC. You can change these later in Settings."
     nsDialogs::Create 1018
     Pop $0
@@ -133,7 +139,10 @@
     ${NSD_CreateCheckbox} 0 46u 100% 20u "Start Trexpanda in the background when Windows starts, so snippets work right away (no window opens)"
     Pop $trexCbLogin
     ${NSD_Check} $trexCbLogin
-    ${NSD_CreateLabel} 0 76u 100% 24u "Trexpanda needs to see what you type so it can expand your snippets. What you type stays on this PC and is never sent anywhere."
+    ${NSD_CreateCheckbox} 0 72u 100% 20u "Keep Trexpanda up to date automatically (new versions install quietly when you're not using your PC)"
+    Pop $trexCbUpdate
+    ${NSD_Check} $trexCbUpdate
+    ${NSD_CreateLabel} 0 102u 100% 24u "Trexpanda needs to see what you type so it can expand your snippets. What you type stays on this PC and is never sent anywhere."
     Pop $0
     nsDialogs::Show
   FunctionEnd
@@ -142,6 +151,7 @@
     ${NSD_GetState} $trexCbLogin $1
     ${NSD_GetState} $trexCbMenu $2
     ${NSD_GetState} $trexCbDesktop $3
+    ${NSD_GetState} $trexCbUpdate $4
     InitPluginsDir
     FileOpen $0 "$PLUGINSDIR\trex-choices.txt" w
     ${if} $1 == ${BST_CHECKED}
@@ -153,6 +163,11 @@
       FileWrite $0 "explorerMenu=1$\r$\n"
     ${else}
       FileWrite $0 "explorerMenu=0$\r$\n"
+    ${endIf}
+    ${if} $4 == ${BST_CHECKED}
+      FileWrite $0 "autoUpdate=1$\r$\n"
+    ${else}
+      FileWrite $0 "autoUpdate=0$\r$\n"
     ${endIf}
     FileClose $0
     Delete "$PLUGINSDIR\trex-no-desktop"

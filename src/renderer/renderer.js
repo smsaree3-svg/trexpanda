@@ -419,6 +419,14 @@ function renderSettings() {
   $('set-suggest').checked = s.showSuggestions !== false;
   $('set-errors').checked = s.sendErrorReports !== false;
   $('set-explorer').checked = s.explorerMenu !== false;
+  $('set-autoupdate').checked = s.autoUpdate !== false;
+  // Default line under the version (left alone while it shows a check result).
+  const UPD_ON = "New versions install by themselves when you're not using your computer.";
+  const UPD_OFF = 'Automatic updates are off. Click Check for updates to get the latest version.';
+  const us = $('update-status');
+  if (!state.pendingUpdate && (us.textContent === UPD_ON || us.textContent === UPD_OFF)) {
+    us.textContent = s.autoUpdate !== false ? UPD_ON : UPD_OFF;
+  }
   $('set-fullmenu').checked = !!s.fullContextMenu;
   $('fullmenu-row').style.display = (state.engine || {}).windows11 ? '' : 'none';
   $('explorer-row').style.display = /Win/i.test(navigator.platform || '') ? '' : 'none';
@@ -795,6 +803,12 @@ async function checkUpdates() {
   toast(msg, r.status === 'error' ? 'bad' : (r.status === 'latest' ? 'ok' : ''));
 }
 $('btn-check-updates').addEventListener('click', checkUpdates);
+// Applies straight away (no Save needed).
+$('set-autoupdate').addEventListener('change', async () => {
+  await window.api.saveSettings({ autoUpdate: $('set-autoupdate').checked });
+  await refresh();
+  toast($('set-autoupdate').checked ? 'Automatic updates on' : 'Automatic updates off', 'ok');
+});
 $('btn-install-update').addEventListener('click', () => window.api.installUpdate && window.api.installUpdate());
 
 // Help menu / tray items arrive here.
