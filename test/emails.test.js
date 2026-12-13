@@ -24,7 +24,15 @@ const auth = T.authTemplates();
 assert(auth['reset-password'].html.includes('{{ .SiteURL }}/reset-password/?token_hash={{ .TokenHash }}&amp;type=recovery'), 'reset link must keep the token-hash flow');
 // Sign-up and delete account use a 6-digit code typed into the app, never a link.
 assert(auth['confirm-signup'].html.includes('{{ .Token }}') && !auth['confirm-signup'].html.includes('{{ .ConfirmationURL }}'), 'sign-up email sends a code, not a link');
-assert(/15 minutes, once/.test(auth['confirm-signup'].html), 'sign-up code: 15 minutes, once');
+for (const k of ['confirm-signup', 'reset-password', 'reauthentication', 'magic-link']) {
+  // FilesBolt layout: code in the subject, big code box, "15 minutes, once", warning panel, help footer.
+  assert(/This code works for 15 minutes and can only be used once\./.test(auth[k].html), k + ': 15 minutes, once');
+  assert(/^Your Trexpanda [a-z -]+ code: \{\{ \.Token \}\}$/.test(auth[k].subject), k + ': code in the subject');
+  assert(auth[k].html.includes('letter-spacing:10px'), k + ': big spaced code');
+  assert(auth[k].html.includes('Didn\'t ask for this?') && auth[k].html.includes('Never share this code.'), k + ': warning panel');
+  assert(auth[k].html.includes('Need help? <a href="https://trexpanda.com/support/"'), k + ': footer');
+  assert(!/#DC2626|#B91C1C|#FEE2E2|#EF4444/i.test(auth[k].html), k + ': no red (red is only for errors)');
+}
 assert(auth['reset-password'].html.includes('{{ .Token }}') && /15 minutes/.test(auth['reset-password'].html), 'reset code: 15 minutes');
 assert(auth['magic-link'].html.includes('{{ .Token }}'), 'delete-account code email');
 assert(auth.reauthentication.html.includes('{{ .Token }}'));

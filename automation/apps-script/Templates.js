@@ -63,6 +63,16 @@ var TrexEmails = (function () {
       return '<div style="margin:6px 0 18px;padding:16px;border-radius:12px;background:#F2F5FF;border:1px solid #D9E3FF;text-align:center;' +
         'font-family:Consolas,Menlo,monospace;font-size:24px;font-weight:700;letter-spacing:3px;color:#16181D">' + esc(b.code) + '</div>';
     }
+    // Sign-in codes (FilesBolt layout): large, spaced digits in a bordered, tinted box.
+    if (b.bigcode != null) {
+      return '<div style="margin:6px 0 18px;padding:18px 12px;border-radius:10px;background:#EAF0FF;border:2px solid #16181D;text-align:center;' +
+        'font-family:' + FONT + ';font-size:32px;font-weight:700;letter-spacing:10px;color:#16181D">' + esc(b.bigcode) + '</div>';
+    }
+    // "Didn't ask for this?" panel: soft amber with a left accent bar (red is only for errors).
+    if (b.warn != null) {
+      return '<div style="margin:4px 0 20px;padding:14px 16px;border-radius:8px;background:#FFF7E6;border-left:4px solid #F59E0B;' +
+        'font-size:14px;line-height:1.55;color:#2B2F36">' + b.warn + '</div>';
+    }
     if (b.box != null) {
       var tone = b.tone === 'green' ? ['#E8F7EF', '#BFE8D2', '#14532D'] : ['#F7F8FA', '#E3E6EB', '#2B2F36'];
       return '<div style="margin:0 0 16px;padding:12px 14px;border-radius:10px;background:' + tone[0] + ';border:1px solid ' + tone[1] +
@@ -93,6 +103,8 @@ var TrexEmails = (function () {
     if (b.small != null) return strip(b.small);
     if (b.button != null) return b.button + ': ' + b.url;
     if (b.code != null) return '    ' + b.code;
+    if (b.bigcode != null) return '    ' + b.bigcode;
+    if (b.warn != null) return strip(b.warn.replace(/<br\s*\/?>\s*<br\s*\/?>/g, '\n\n'));
     if (b.box != null) return strip(b.box);
     if (b.list) return b.list.map(function (l, i) { return (i + 1) + '. ' + strip(l); }).join('\n');
     if (b.stats) return b.stats.map(function (s) { return s[1] + ': ' + s[0]; }).join('\n');
@@ -103,6 +115,7 @@ var TrexEmails = (function () {
   function card(opts) {
     var foot = opts.footerNote ? esc(opts.footerNote) + '<br>' : '';
     var links = 'Trexpanda · <a href="' + SITE + '" style="color:#6B7280">trexpanda.com</a>' +
+      (opts.help ? ' · Need help? <a href="' + SITE + '/support/" style="color:#6B7280">Contact us</a>' : '') +
       (opts.prefs ? ' · <a href="' + esc(opts.prefs) + '" style="color:#6B7280">Choose your emails or unsubscribe</a>' : '');
     var html = '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
       '<meta name="color-scheme" content="light"><title>' + esc(opts.title) + '</title></head>' +
@@ -114,13 +127,13 @@ var TrexEmails = (function () {
       '<img src="' + LOGO + '" width="44" height="44" alt="Trexpanda" style="display:block;border-radius:10px;margin:0 0 18px">' +
       '<h1 style="margin:0 0 14px;font-size:22px;line-height:1.3;color:#16181D;font-weight:700">' + esc(opts.title) + '</h1>' +
       opts.blocks.map(blockHtml).join('') +
-      '<p style="margin:8px 0 16px;font-size:13px;line-height:1.5;color:#6B7280">Questions? Contact us at <a href="' + SITE + '/support/" style="color:' + BLUE + '">trexpanda.com/support</a>.</p>' +
+      (opts.help ? '' : '<p style="margin:8px 0 16px;font-size:13px;line-height:1.5;color:#6B7280">Questions? Contact us at <a href="' + SITE + '/support/" style="color:' + BLUE + '">trexpanda.com/support</a>.</p>') +
       '</td></tr></table>' +
       '<p style="margin:14px 0 0;font-family:' + FONT + ';font-size:12px;line-height:1.6;color:#8A92A0">' + foot + links + '</p>' +
       '</td></tr></table></body></html>';
     var text = opts.title + '\n\n' + opts.blocks.map(blockText).filter(Boolean).join('\n\n') +
-      '\n\nQuestions? Contact us at ' + SITE + '/support/\n\n' + (opts.footerNote ? opts.footerNote + '\n' : '') +
-      'Trexpanda · ' + SITE + (opts.prefs ? '\nChoose your emails or unsubscribe: ' + opts.prefs : '') + '\n';
+      (opts.help ? '\n\n' : '\n\nQuestions? Contact us at ' + SITE + '/support/\n\n') + (opts.footerNote ? opts.footerNote + '\n' : '') +
+      'Trexpanda · ' + SITE + (opts.help ? ' · Need help? Contact us: ' + SITE + '/support/' : '') + (opts.prefs ? '\nChoose your emails or unsubscribe: ' + opts.prefs : '') + '\n';
     return { html: html, text: text };
   }
 
@@ -332,30 +345,35 @@ var TrexEmails = (function () {
   // --- the sign-in code emails (pasted into the auth settings, Email templates) ---
   // {{ .Token }} etc. are filled in by the auth server; build with scripts/build-auth-templates.js.
   function authTemplates() {
-    function t(title, blocks) { return card({ title: title, blocks: blocks }).html; }
-    var never = { small: 'Never share this code or link. Trexpanda will never ask you for it.' };
+    // Same layout as FilesBolt's code emails: logo, heading, one line, big code,
+    // "15 minutes, once", a "Didn't ask for this?" panel, short footer.
+    function t(title, blocks) { return card({ title: title, blocks: blocks, help: true }).html; }
+    var once = { small: 'This code works for 15 minutes and can only be used once.' };
+    var contact = '<a href="' + SITE + '/support/" style="color:#B45309">contact us</a>';
+    function warn(didnt) {
+      return { warn: '<b style="color:#92400E">Didn\'t ask for this?</b> ' + didnt + ' If you keep getting these emails, ' + contact + '.' +
+        '<br><br><b style="color:#92400E">Never share this code.</b> Trexpanda will never ask you for it by email, phone or chat.' };
+    }
     return {
-      'confirm-signup': { subject: 'Your Trexpanda code: {{ .Token }}', html: t('Confirm your email', [
-        { p: 'Welcome to Trexpanda. Enter this code in the app to finish creating your account:' }, { code: '{{ .Token }}' },
-        { small: 'The code works for 15 minutes, once.' },
-        { small: 'Didn\'t sign up? You can ignore this email.' }, never]) },
-      'reset-password': { subject: 'Reset your Trexpanda password', html: t('Reset your password', [
-        { p: 'Someone asked to reset the password for your Trexpanda account. Enter this code in Trexpanda to choose a new password:' },
-        { code: '{{ .Token }}' },
-        { small: 'Using an older version of Trexpanda? <a href="{{ .SiteURL }}/reset-password/?token_hash={{ .TokenHash }}&amp;type=recovery" style="color:#2F6BFF">Choose a new password on the website</a> instead.' },
-        { small: 'The code works for 15 minutes, once. Didn\'t ask? You can ignore this email. Your password stays the same.' }, never]) },
+      'confirm-signup': { subject: 'Your Trexpanda sign-up code: {{ .Token }}', html: t('Confirm your email', [
+        { p: 'Enter this code in Trexpanda to finish creating your account.' }, { bigcode: '{{ .Token }}' }, once,
+        warn('If you didn\'t sign up for Trexpanda, ignore this email. No account is created without the code.')]) },
+      'reset-password': { subject: 'Your Trexpanda password reset code: {{ .Token }}', html: t('Reset your password', [
+        { p: 'Enter this code in Trexpanda to choose a new password.' }, { bigcode: '{{ .Token }}' }, once,
+        warn('If you didn\'t ask to reset your password, ignore this email. Your password won\'t change.'),
+        { small: 'Using an older version of Trexpanda? <a href="{{ .SiteURL }}/reset-password/?token_hash={{ .TokenHash }}&amp;type=recovery" style="color:#2F6BFF">Choose a new password on the website</a> instead.' }]) },
       'change-email': { subject: 'Confirm your new Trexpanda email', html: t('Confirm your email change', [
         { p: 'Confirm that you want to change your Trexpanda account email from <b>{{ .Email }}</b> to <b>{{ .NewEmail }}</b>.' },
         { button: 'Confirm the change', url: '{{ .ConfirmationURL }}' },
-        { small: 'If you didn\'t ask for this, reply to this email right away.' }, never]) },
-      'reauthentication': { subject: 'Confirm it\'s you', html: t('Confirm it\'s you', [
-        { p: 'Enter this code in Trexpanda to continue:' }, { code: '{{ .Token }}' },
-        { small: 'If this wasn\'t you, change your password now.' }, never]) },
+        { warn: '<b style="color:#92400E">Didn\'t ask for this?</b> Don\'t press the button, and ' + contact + ' right away.' +
+          '<br><br><b style="color:#92400E">Never share this link.</b> Trexpanda will never ask you for it by email, phone or chat.' }]) },
+      'reauthentication': { subject: 'Your Trexpanda confirmation code: {{ .Token }}', html: t('Confirm it\'s you', [
+        { p: 'Enter this code in Trexpanda to continue.' }, { bigcode: '{{ .Token }}' }, once,
+        warn('If you didn\'t ask for this code, change your password now.')]) },
       // Sent when the app asks for a code to confirm a big step (delete account).
-      'magic-link': { subject: 'Your Trexpanda code: {{ .Token }}', html: t('Confirm it\'s you', [
-        { p: 'Enter this code in Trexpanda to continue:' }, { code: '{{ .Token }}' },
-        { small: 'The code works for 15 minutes, once.' },
-        { small: 'If this wasn\'t you, change your password now and contact support.' }, never]) },
+      'magic-link': { subject: 'Your Trexpanda confirmation code: {{ .Token }}', html: t('Confirm it\'s you', [
+        { p: 'Enter this code in Trexpanda to continue.' }, { bigcode: '{{ .Token }}' }, once,
+        warn('If you didn\'t ask for this code, change your password now. Nothing happens to your account without the code.')]) },
     };
   }
 
