@@ -55,7 +55,12 @@ test('no browser confirm/alert pop-ups: in-app dialogs instead', () => {
 
 test('no technical status words in the sidebar', () => {
   assert(!/keyboard hook|inject ✓|System status/.test(index + renderer));
-  assert(index.includes('id="status-text"') && index.includes('id="status-toggle"'));
+});
+
+test('on/off lives in Settings, not the sidebar; paused shows a calm banner', () => {
+  assert(!index.includes('id="status-toggle"') && !index.includes('id="sb-status"'));
+  assert(index.includes('id="set-enabled"') && /Trexpanda is on/.test(index));
+  assert(/banner info[\s\S]{0,200}Trexpanda is paused/.test(renderer));
 });
 
 test('window shortcuts are wired and listed', () => {

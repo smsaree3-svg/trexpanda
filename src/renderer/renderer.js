@@ -186,20 +186,19 @@ function renderStatus() {
   // One plain-words line. Technical detail only appears in the banner below,
   // and only when something needs the user's attention.
   const hookOk = e.hookAvailable && e.macAccessibility !== false;
-  const working = hookOk && e.injectionAvailable && e.cloudConfigured !== false;
   const on = s.enabled !== false;
-  const box = $('sb-status');
-  box.className = 'sb-status' + (!on ? ' off' : (working ? '' : ' bad'));
-  $('status-text').textContent = !on ? 'Trexpanda is paused' : (working ? 'Trexpanda is on' : 'Needs your attention');
-  $('status-toggle').checked = on;
-
   const banner = $('engine-banner');
   const problems = [];
   if (e.macAccessibility === false) problems.push('Trexpanda needs Accessibility permission to expand snippets on this Mac. Open System Settings → Privacy &amp; Security → Accessibility and switch <b>Trexpanda</b> on (if it is already on, remove it with − and add it again). Expansion starts automatically once allowed. <button class="btn small" id="openAxBtn">Open Accessibility settings</button>');
   if (!e.hookAvailable) problems.push(`Global keyboard capture is unavailable${e.hookError ? ' (' + esc(e.hookError) + ')' : ''}. On macOS, grant Accessibility permission in System Settings → Privacy & Security → Accessibility, then reopen.`);
   if (!e.injectionAvailable) problems.push(`Keystroke injection is unavailable${e.injectionError ? ' (' + esc(e.injectionError) + ')' : ''}. Snippets can be managed but won't expand until this is resolved.`);
   if (e.cloudConfigured === false) problems.push('Trexpanda can\'t reach its online service, so sign-in, your free trial, and expansion are unavailable. Please download the latest version from trexpanda.com or contact hello@trexpanda.com.');
-  if (problems.length) {
+  if (!on) {
+    // Paused on purpose: a calm note (not an error) with a way back.
+    banner.className = 'banner info';
+    banner.innerHTML = '<div>Trexpanda is paused, so snippets won\'t expand. <button class="btn small" id="resumeBtn">Turn on</button></div>';
+    document.getElementById('resumeBtn').onclick = () => setEnabled(true);
+  } else if (problems.length) {
     banner.className = 'banner';
     banner.innerHTML = problems.map((p) => '<div>⚠️ ' + p + '</div>').join('');
     const ax = document.getElementById('openAxBtn');
@@ -1075,7 +1074,6 @@ function adminCouponMsg(m, k) { pill('admin-coupon-status', m, k); }
 // ---- wire up --------------------------------------------------------------
 $('btn-add').addEventListener('click', () => openEditor(-1));
 $('snip-empty-add').addEventListener('click', () => openEditor(-1));
-$('status-toggle').addEventListener('change', (e) => setEnabled(e.target.checked));
 $('acct-chip').addEventListener('click', goToAccountTab);
 $('btn-more').addEventListener('click', (e) => { e.stopPropagation(); toggleMenu('more-menu', $('btn-more')); });
 $('btn-shortcuts').addEventListener('click', () => { closeMenus(); openShortcuts(); });
