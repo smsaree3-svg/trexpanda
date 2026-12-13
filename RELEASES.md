@@ -6,7 +6,7 @@ Test builds (`<version>-test.<run>`) are not listed here; they are draft release
 
 | Version | Date | What changed |
 |---|---|---|
-| 0.3.27 | not released yet | New sidebar design, Help & support and Support desk, Settings fix; FilesBolt-style redesign, keyboard picking in the snippet popup, two-step sign-in (PR 26); Settings window, 6-digit email codes, refer a friend (PR 30); create a snippet from selected text: shortcut, Explorer right-click, browser extension (PR 32). Version numbers in installer names; tag must match `package.json`. |
+| 0.3.27 | not released yet | New sidebar design, Help & support and Support desk, Settings fix; FilesBolt-style redesign, keyboard picking in the snippet popup, two-step sign-in (PR 26); Settings window, 6-digit email codes, refer a friend (PR 30); create a snippet from selected text: shortcut, Explorer right-click, browser extension (PR 32). Version numbers in installer names; tag must match `package.json`. Windows install prompt shows just "Trexpanda"; installer moves the old Trexpanda.exe aside so File Explorer's right-click menu can't block an update ("cannot be closed"). |
 | 0.3.26 | 2026-10-31 | Desktop: start with Windows/macOS sign-in (hidden in tray), tell users the app keeps running after closing the window (0.3.26). iPhone: version 0.3.25, App Store update flow (new version + What's New, withdraw before editing) |
 | 0.3.25 | 2026-10-31 | 0.3.25 |
 | 0.3.24 | 2026-10-30 | 0.3.24 |
