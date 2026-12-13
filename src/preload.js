@@ -12,6 +12,8 @@ contextBridge.exposeInMainWorld('api', {
   publishLibrary: (folder) => ipcRenderer.invoke('publish-library', folder),
   chooseFolder: () => ipcRenderer.invoke('choose-folder'),
   onState: (cb) => ipcRenderer.on('state', (_e, state) => cb(state)),
+  // "Create snippet from selection": text to fill into a new snippet.
+  onPrefillSnippet: (cb) => ipcRenderer.on('prefill-snippet', (_e, p) => cb(p)),
 
   // Cloud accounts / friends / sharing. Every call funnels through one channel
   // and returns { ok, data } | { ok:false, error } so the renderer has a single

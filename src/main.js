@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, Tray, Menu, ipcMain, clipboard, nativeImage, shell, dialog, screen, Notification, systemPreferences } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, clipboard, globalShortcut, nativeImage, shell, dialog, screen, Notification, systemPreferences } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -9,6 +9,7 @@ const { exec } = require('child_process');
 const { Expander } = require('./expander');
 const { Store, mergeSnippetsForSync, combineUsage, safeFileName, genSnippetId, addsNewSnippets } = require('./store');
 const { charFor, isShortcutChord, K, CAPS_LOCK } = require('./keymap');
+const selection = require('./selection');
 const inject = require('./inject');
 const { fetchTeamLibrary, writeTeamLibrary } = require('./sync');
 const { CloudService } = require('./cloud');
@@ -48,6 +49,10 @@ let stats = {
 // Shift / Caps Lock tracking for the global hook.
 const SHIFT_CODES = new Set([42, 54]);
 let shiftDown = false;
+// Modifier keys the user is holding right now (uiohook keycodes), so "Create
+// snippet from selection" can wait for the shortcut keys to be released.
+const MODIFIER_CODES = new Set([29, 3613, 42, 54, 56, 3640, 3675, 3676]);
+const heldModifiers = new Set();
 let capsOn = false;
 // True while WE are injecting keystrokes (Backspaces + paste). The global hook
 // also captures our synthetic events; without this guard those re-enter
@@ -279,11 +284,13 @@ function reconcileHook() {
 }
 
 function onKeyUp(e) {
+  if (MODIFIER_CODES.has(e.keycode)) heldModifiers.delete(e.keycode);
   if (SHIFT_CODES.has(e.keycode)) shiftDown = false;
 }
 
 async function onKeyDown(e) {
   lastKeyAt = Date.now();
+  if (MODIFIER_CODES.has(e.keycode)) heldModifiers.add(e.keycode);
   // Ignore the synthetic keystrokes we inject during an expansion so they don't
   // re-enter the engine and corrupt the buffer / re-fire triggers.
   if (injecting) return;
@@ -890,7 +897,81 @@ function createWindow() {
   });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   win.on('closed', () => { win = null; hintStillRunning(); });
-  win.webContents.on('did-finish-load', pushState);
+  win.webContents.on('did-finish-load', () => { pushState(); flushPrefill(); });
+}
+
+// ---------------------------------------------------------------------------
+// Create snippet from selection (global shortcut) / from copied text (tray)
+// ---------------------------------------------------------------------------
+
+let pendingPrefill = null; // { text, html } waiting for the window to load
+let registeredHotkey = '';
+let capturing = false;
+
+function flushPrefill() {
+  if (!pendingPrefill || !win || win.isDestroyed() || win.webContents.isLoading()) return;
+  win.webContents.send('prefill-snippet', pendingPrefill);
+  pendingPrefill = null;
+}
+
+/** Open the New snippet editor with this text filled in as what it expands to. */
+function openNewSnippetWith(sel, hint) {
+  pendingPrefill = { text: sel.text || '', html: sel.html || '', hint: hint || '' };
+  createWindow();
+  if (win && !win.isDestroyed()) {
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+  }
+  flushPrefill();
+}
+
+async function createSnippetFromSelection() {
+  if (capturing) return;
+  capturing = true;
+  try {
+    let sel = { text: '', html: '' };
+    if (inject.available()) {
+      injecting = true; // our Ctrl+C must not reach the expansion engine
+      try {
+        sel = await selection.captureSelection({
+          clipboard,
+          sendCopy: () => inject.copy(),
+          modifiersDown: () => (hookRunning ? heldModifiers.size > 0 : null),
+        });
+      } finally {
+        injecting = false;
+        expander.reset();
+      }
+    }
+    const label = selection.hotkeyLabel(registeredHotkey, process.platform);
+    openNewSnippetWith(sel, sel.text || sel.html ? ''
+      : 'No selected text was found. Select text in any app, then press ' + label + ', or paste it here.');
+  } catch (err) {
+    console.error('Create snippet from selection failed:', err && err.message);
+  } finally {
+    capturing = false;
+  }
+}
+
+function createSnippetFromClipboard() {
+  const sel = selection.readClipboard(clipboard);
+  openNewSnippetWith(sel, sel.text || sel.html ? '' : 'Nothing is copied right now. Type or paste what this snippet should insert.');
+}
+
+/** Register (or re-register) the "Create snippet from selection" shortcut. */
+function applyCreateHotkey() {
+  const want = selection.hotkeyFor(store.getSettings().createHotkey);
+  if (want === registeredHotkey) return;
+  if (registeredHotkey) { try { globalShortcut.unregister(registeredHotkey); } catch (_) {} }
+  registeredHotkey = '';
+  if (!want) return;
+  try {
+    if (globalShortcut.register(want, () => { createSnippetFromSelection(); })) registeredHotkey = want;
+    else console.error('Create-snippet shortcut is in use by another app:', want);
+  } catch (err) {
+    console.error('Could not register create-snippet shortcut:', err && err.message);
+  }
 }
 
 function trayIcon() {
@@ -931,6 +1012,7 @@ function refreshTrayMenu() {
   const settings = store.getSettings();
   const menu = Menu.buildFromTemplate([
     { label: 'Open Snippet Manager', click: () => createWindow() },
+    { label: 'New snippet from copied text', click: () => createSnippetFromClipboard() },
     { type: 'separator' },
     {
       label: settings.enabled ? 'Expansion: On' : 'Expansion: Off',
@@ -1001,6 +1083,7 @@ function pushState() {
       hookError: uiohookError ? String(uiohookError.message || uiohookError) : null,
       macAccessibility: macTrusted,
       cloudConfigured: !!(cloud && cloud.configured()),
+      createHotkey: registeredHotkey ? selection.hotkeyLabel(registeredHotkey, process.platform) : '',
     },
   });
 }
@@ -1027,6 +1110,7 @@ function registerIpc() {
       hookError: uiohookError ? String(uiohookError.message || uiohookError) : null,
       macAccessibility: macTrusted,
       cloudConfigured: !!(cloud && cloud.configured()),
+      createHotkey: registeredHotkey ? selection.hotkeyLabel(registeredHotkey, process.platform) : '',
     },
   }));
 
@@ -1057,6 +1141,7 @@ function registerIpc() {
     rebuildEngine();
     reconcileHook(); // start/stop the keyboard hook to match the new enabled state
     refreshTrayMenu();
+    applyCreateHotkey();
     scheduleSync();
     if (typeof s.launchAtLogin === 'boolean') {
       applyLoginItem(s.launchAtLogin);
@@ -1238,6 +1323,7 @@ if (!gotLock) {
     rebuildEngine();
     registerIpc();
     buildTray();
+    applyCreateHotkey();
     // Start with the computer by default (once for existing installs too; the
     // user can still switch it off in Settings), and when started that way stay
     // quietly in the tray instead of opening the window.
@@ -1298,4 +1384,5 @@ if (!gotLock) {
 
   app.on('activate', () => createWindow());
   app.on('before-quit', () => { stopHook(); monitor.flush(); });
+  app.on('will-quit', () => { try { globalShortcut.unregisterAll(); } catch (_) {} });
 }

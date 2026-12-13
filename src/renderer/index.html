@@ -714,6 +714,16 @@
           <div class="switch"><input type="checkbox" id="set-launch" /> <label style="margin:0">Launch at login</label></div>
           <div class="switch"><input type="checkbox" id="set-suggest" /> <label style="margin:0">Show suggestions while typing a trigger</label></div>
           <p class="hint" style="margin:2px 0 0">A small popup lists matching snippets and a preview of what each inserts as you type. Click one to insert, or keep typing.</p>
+          <div style="margin-top:10px">
+            <label for="set-hotkey">Create snippet from selected text</label>
+            <select id="set-hotkey">
+              <option value="CommandOrControl+Shift+Y">Ctrl+Shift+Y</option>
+              <option value="CommandOrControl+Shift+K">Ctrl+Shift+K</option>
+              <option value="CommandOrControl+Shift+J">Ctrl+Shift+J</option>
+              <option value="off">Off</option>
+            </select>
+          </div>
+          <p class="hint" style="margin:2px 0 0" id="hotkey-hint">Select text in any app and press the shortcut: a new snippet opens with that text, and you only add the trigger. You can also use "New snippet from copied text" in the tray menu.</p>
           <div class="switch"><input type="checkbox" id="set-errors" /> <label for="set-errors" style="margin:0">Send automatic error reports</label></div>
           <p class="hint" style="margin:2px 0 0">When something breaks, Trexpanda sends the error details (with personal details removed) so it can be fixed. Never your snippets or anything you type.</p>
           <div class="modal-actions" style="justify-content:flex-start">

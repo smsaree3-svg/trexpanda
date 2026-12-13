@@ -373,6 +373,19 @@ function renderSettings() {
   $('set-launch').checked = !!s.launchAtLogin;
   $('set-suggest').checked = s.showSuggestions !== false;
   $('set-errors').checked = s.sendErrorReports !== false;
+  const hk = s.createHotkey === undefined ? 'CommandOrControl+Shift+Y' : (s.createHotkey || 'off');
+  $('set-hotkey').value = hk;
+  if (!$('set-hotkey').value) $('set-hotkey').value = 'CommandOrControl+Shift+Y';
+  const eng = state.engine || {};
+  const mac = /Mac/i.test(navigator.platform || '');
+  for (const o of $('set-hotkey').options) {
+    if (o.value !== 'off') o.textContent = mac ? o.value.replace('CommandOrControl+Shift+', '⌘⇧') : o.value.replace('CommandOrControl', 'Ctrl');
+  }
+  const taken = hk !== 'off' && !eng.createHotkey;
+  $('hotkey-hint').textContent = taken
+    ? 'That shortcut is already used by another app. Pick a different one and save.'
+    : 'Select text in any app and press the shortcut: a new snippet opens with that text, and you only add the trigger. You can also use "New snippet from copied text" in the tray menu.';
+  $('hotkey-hint').style.color = taken ? 'var(--danger)' : '';
 }
 
 // ---- snippet editor -------------------------------------------------------
@@ -529,6 +542,7 @@ async function saveSettings() {
     launchAtLogin: $('set-launch').checked,
     showSuggestions: $('set-suggest').checked,
     sendErrorReports: $('set-errors').checked,
+    createHotkey: $('set-hotkey').value,
   });
   refresh();
 }
@@ -1246,6 +1260,22 @@ $('btn-publish-cloud').addEventListener('click', publishCloud);
 $('set-autopublish').addEventListener('change', setAutoPublish);
 
 window.api.onState((s) => { state = s; render(); });
+
+// "Create snippet from selection" (global shortcut or tray): open the New
+// snippet editor with the selected text as what it expands to. The user only
+// types the trigger (e.g. /addr) and saves.
+window.api.onPrefillSnippet(async (p) => {
+  if (!state.plan || state.plan.state === undefined) { try { await refresh(); } catch (_) {} }
+  const tab = document.querySelector('.tab[data-view="snippets"]');
+  if (tab && !tab.classList.contains('active')) tab.click();
+  openEditor(-1);
+  if (!$('modal').classList.contains('show')) return; // no access yet: account tab is showing
+  const html = p && p.html ? sanitizeHtml(p.html) : '';
+  if (html && html.replace(/<[^>]*>/g, '').trim()) $('edit-repl').innerHTML = html;
+  else if (p && p.text) $('edit-repl').innerHTML = textToHtml(p.text);
+  if (p && p.hint) editMsg(p.hint);
+  $('edit-trigger').focus();
+});
 window.api.cloud.onChange(() => refreshCloud());
 
 // Returning to the app (e.g. after paying in the browser) — re-check Pro status
