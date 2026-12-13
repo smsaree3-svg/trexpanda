@@ -1380,6 +1380,7 @@ function renderAccount() {
   $('me-name').textContent = u.displayName || u.username || 'You';
   $('me-username').textContent = '@' + (u.username || '');
   $('me-email').textContent = u.email || '';
+  $('me-email-row').textContent = u.email || '';
   $('me-avatar').textContent = initial(u.displayName || u.username);
   $('del-ts-hint').style.display = cloud.status.twoStep ? '' : 'none';
 }

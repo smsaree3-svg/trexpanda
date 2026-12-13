@@ -167,7 +167,7 @@ test('Settings has the FilesBolt pages, in order', () => {
 });
 
 test('email address can only be changed through support', () => {
-  assert(index.includes('To change it, contact support from your current email.'));
+  assert(index.includes('To change it, <button class="linklike" id="btn-change-email" type="button">contact support</button> from this email.'));
   assert(!/updateUser\(\{\s*email/.test(fs.readFileSync(path.join(__dirname, '../src/cloud/index.js'), 'utf8')), 'the app never changes the email itself');
 });
 
@@ -288,6 +288,25 @@ test('signUp without a username makes one from the email', async () => {
   const res = await svc.signUp({ email: 'Jordan.Lee+x@example.test', password: 'longenough1' });
   assert.deepStrictEqual(res, { needsConfirmation: true, email: 'Jordan.Lee+x@example.test' });
   assert.strictEqual(sent.options.data.username, 'jordan.lee');
+});
+
+test('Upgrade errors are plain words, never the raw server message', async () => {
+  const c = fake();
+  const mk = (status, body) => ({ message: 'Edge Function returned a non-2xx status code', context: { status, json: async () => body } });
+  c.functions = { invoke: async () => ({ data: null, error: mk(400, { error: 'Invalid API Key provided: sk_live_x' }) }) };
+  const svc = service(c);
+  await assert.rejects(svc.startCheckout(), (e) => /isn't available right now/.test(e.message) && !/Edge Function|API Key|sk_/.test(e.message));
+  c.functions.invoke = async () => ({ data: null, error: mk(409, { error: 'You already have Trexpanda Pro. Use Manage billing to change it.' }) });
+  await assert.rejects(svc.startCheckout(), /already have Trexpanda Pro/);
+  c.functions.invoke = async () => ({ data: null, error: mk(500, null) });
+  await assert.rejects(svc.openBillingPortal(), (e) => /can't be opened right now/.test(e.message));
+});
+
+test('Email address row shows the email with no Change button', () => {
+  assert(index.includes('id="me-email-row"'));
+  const row = index.match(/<b>Email address<\/b>[\s\S]*?<\/div>/)[0];
+  assert(!/>Change/.test(row), 'no Change button');
+  assert(/contact support/.test(row));
 });
 
 Promise.all(pending).then(() => console.log(`\naccount: ${passed} passed`));
