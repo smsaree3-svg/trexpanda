@@ -38,6 +38,8 @@ run "$root/schema.sql"           # re-running the base files must not undo the h
 run "$root/billing.sql"
 run "$root/migrations/20261213_account_features.sql"
 run "$root/migrations/20261213_account_features.sql"     # idempotent
+run "$root/migrations/20261214_friend_request_email.sql"
+run "$root/migrations/20261214_friend_request_email.sql"  # idempotent
 run "$root/migrations/20261212b_two_step_required.sql"   # last: covers every table
 run "$root/migrations/20261212b_two_step_required.sql"   # idempotent
 out="$(psql -X -q -v ON_ERROR_STOP=1 -d "$db" -f "$here/rls_test.sql" 2>&1)"; echo "$out" | grep -E "ok:|FAIL|PASSED|ERROR"

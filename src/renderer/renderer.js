@@ -1228,6 +1228,37 @@ function cc(method, ...args) {
 }
 function initial(s) { return (String(s || '?').trim()[0] || '?').toUpperCase(); }
 
+// -- friend requests: badge on Friends, a note when a new one arrives --------
+let seenRequestIds = null; // null until the first load, so old requests don't pop a note
+function updateFriendsBadge(incoming) {
+  const list = incoming || [];
+  const badge = $('friends-badge');
+  badge.textContent = list.length > 9 ? '9+' : String(list.length);
+  badge.style.display = list.length ? '' : 'none';
+  const ids = list.map((x) => x.friendshipId);
+  if (seenRequestIds) {
+    const fresh = list.filter((x) => !seenRequestIds.has(x.friendshipId));
+    if (fresh.length) {
+      const p = fresh[0].profile || {};
+      const who = p.display_name || p.displayName || (p.username ? '@' + p.username : 'Someone');
+      toast(fresh.length === 1 ? who + ' sent you a friend request. Open Friends to answer.'
+        : fresh.length + ' new friend requests. Open Friends to answer.', 'ok');
+    }
+  }
+  seenRequestIds = new Set(ids);
+}
+
+/** Check for new friend requests now and then while the app is open (small request). */
+async function checkFriendRequests() {
+  if (!signedIn()) return;
+  const fr = await cc('listFriends');
+  if (!fr.ok) return;
+  cloud.friends = fr.data;
+  if (document.querySelector('.tab.active[data-view="friends"]')) renderCloud(); else updateFriendsBadge(fr.data.incoming);
+}
+setInterval(checkFriendRequests, 5 * 60 * 1000);
+window.addEventListener('focus', () => { if (!checkFriendRequests.last || Date.now() - checkFriendRequests.last > 60000) { checkFriendRequests.last = Date.now(); checkFriendRequests(); } });
+
 async function refreshCloud() {
   const st = await cc('status');
   cloud.status = st.ok ? st.data : { configured: false, signedIn: false, reason: st.error };
@@ -1285,6 +1316,7 @@ function renderCloud() {
     return;
   }
   un.style.display = 'none';
+  if (!s.signedIn) { seenRequestIds = null; updateFriendsBadge([]); seenRequestIds = null; }
   if (s.signedIn) { auth.style.display = 'none'; acct.style.display = 'block'; renderAccount(); renderFriends(); }
   else if (s.needsTwoStep) {
     auth.style.display = 'none'; acct.style.display = 'none'; ts.style.display = 'block';
@@ -1389,6 +1421,7 @@ function renderFriends() {
   $('set-autopublish').checked = !!(state.settings && state.settings.publishToCloud);
 
   const inc = cloud.friends.incoming || [];
+  updateFriendsBadge(inc);
   $('incoming-wrap').style.display = inc.length ? 'block' : 'none';
   $('incoming-list').innerHTML = inc.map((x) => friendRow(x, 'incoming')).join('');
 

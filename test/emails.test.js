@@ -32,9 +32,10 @@ assert(auth['change-email'].html.includes('{{ .NewEmail }}'));
 ok('sign-in templates generated and carry the right placeholders');
 
 // 3. Every queued kind renders, with subject, html, text and a known sender.
-const QUEUED = ['welcome', 'trial_5_days', 'trial_last_day', 'monthly_summary', 'coupon_active', 'password_changed',
+const QUEUED = ['welcome', 'trial_5_days', 'trial_last_day', 'monthly_summary', 'coupon_active', 'password_changed', 'friend_request',
   'email_changed_old', 'email_changed_new', 'ticket_received', 'ticket_reply', 'ticket_alert', 'newsletter'];
-const sql = fs.readFileSync(path.join(root, 'supabase/migrations/20261212_admin_console.sql'), 'utf8');
+const sql = ['20261212_admin_console.sql', '20261214_friend_request_email.sql']
+  .map((f) => fs.readFileSync(path.join(root, 'supabase/migrations', f), 'utf8')).join('\n');
 for (const k of QUEUED) {
   assert(T.kinds.includes(k), 'missing template ' + k);
   assert(sql.includes("'" + k + "'"), 'the database never queues ' + k);

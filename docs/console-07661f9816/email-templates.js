@@ -221,6 +221,22 @@ var TrexEmails = (function () {
     };
   };
 
+  K.friend_request = function (d) {
+    var p = d.payload || {};
+    var who = p.from_name || 'Someone';
+    var handle = p.from_username ? ' (@' + p.from_username + ')' : '';
+    return {
+      subject: who + ' wants to add you on Trexpanda', from: 'noreply', title: 'New friend request',
+      blocks: [
+        { p: esc(hi(d.first_name)) },
+        { p: '<b>' + esc(who) + '</b>' + esc(handle) + ' sent you a friend request on Trexpanda. Friends can share snippet libraries with each other.' },
+        { p: 'To answer, open Trexpanda on your computer and go to <b>Friends</b>. You can accept or decline there.' },
+        { button: 'Get Trexpanda', url: SITE + '/#download', dark: true },
+        { p: 'Don\'t know this person? Just decline the request, or ignore this email.' },
+      ],
+    };
+  };
+
   K.password_changed = function (d) {
     return {
       subject: 'Your Trexpanda password was changed', from: 'noreply', title: 'Your password was changed',
@@ -351,6 +367,7 @@ var TrexEmails = (function () {
     monthly_summary: { first_name: 'Sam', prefs_token: 'sample', payload: { month: 'November 2026', expansions: 412, saved_chars: 61800, total_expansions: 1530, total_saved_chars: 230400, devices: 2 } },
     coupon_active: { first_name: 'Sam', payload: { code: 'GIFT-7KQ2-MX9A', until: '2027-03-12T00:00:00Z' } },
     launch_gift: { first_name: 'Sam', payload: { code: 'EARLY-5HT8', until: '2027-06-01T00:00:00Z' } },
+    friend_request: { first_name: 'Harshil', payload: { from_name: 'Sam Lee', from_username: 'sam' } },
     password_changed: { first_name: 'Sam', payload: { at: '2026-12-12T18:04:00Z' } },
     email_changed_old: { first_name: 'Sam', payload: { old_email: 'sam@example.com', new_email: 'sam.lee@example.com', at: '2026-12-12T18:04:00Z' } },
     email_changed_new: { first_name: 'Sam', payload: { old_email: 'sam@example.com', new_email: 'sam.lee@example.com', at: '2026-12-12T18:04:00Z' } },

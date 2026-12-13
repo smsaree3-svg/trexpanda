@@ -312,4 +312,22 @@ test('Email address row shows the email with no Change button', () => {
   assert(!/<button/.test(row), 'no button in the email row');
 });
 
+test('Friend requests: badge on Friends, a note for new ones, checked every few minutes', () => {
+  assert(index.includes('id="friends-badge"'));
+  const src = renderer.match(/let seenRequestIds = null;[\s\S]*?\nfunction updateFriendsBadge[\s\S]*?\n\}/)[0];
+  const els = { 'friends-badge': { textContent: '', style: {} } };
+  const toasts = [];
+  const run = new Function('$', 'toast', src + '; return updateFriendsBadge;');
+  const update = run((id) => els[id], (m) => toasts.push(m));
+  update([{ friendshipId: 'a', profile: { display_name: 'Sam' } }]);
+  assert.strictEqual(els['friends-badge'].textContent, '1');
+  assert.strictEqual(toasts.length, 0, 'requests already there on start don\'t pop a note');
+  update([{ friendshipId: 'a' }, { friendshipId: 'b', profile: { username: 'jo' } }]);
+  assert.strictEqual(els['friends-badge'].textContent, '2');
+  assert.deepStrictEqual(toasts, ['@jo sent you a friend request. Open Friends to answer.']);
+  update([]);
+  assert.strictEqual(els['friends-badge'].style.display, 'none');
+  assert(/setInterval\(checkFriendRequests, 5 \* 60 \* 1000\)/.test(renderer));
+});
+
 Promise.all(pending).then(() => console.log(`\naccount: ${passed} passed`));
