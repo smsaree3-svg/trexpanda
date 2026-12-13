@@ -36,6 +36,11 @@ test('if a process survives, asks Windows once for admin rights (not every round
   assert.strictEqual((nsh.match(/ -Elevate`/g) || []).length, 1);
   assert.match(nsh, /\$\{if\} \$R1 == 2/);
 });
+test('moves the old Trexpanda.exe aside (Explorer keeps it open for the right-click menu icon)', () => {
+  assert.match(nsh, /Rename "\$INSTDIR\\\$\{APP_EXECUTABLE_FILENAME\}" "\$TEMP\\trexpanda-old-\$R3\.exe"/);
+  assert.ok(!/REBOOTOK/.test(nsh), 'never asks for a restart');
+  assert.match(nsh, /Delete "\$TEMP\\trexpanda-old-\$R3\.exe"/);
+});
 test('log holds process names and ids only', () => {
   assert.match(ps1, /trexpanda-install\.log/);
   assert.doesNotMatch(ps1, /CommandLine/);

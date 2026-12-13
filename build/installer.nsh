@@ -51,6 +51,38 @@
       MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(appCannotBeClosed)" /SD IDCANCEL IDRETRY trexCloseLoop
       Quit
     ${endIf}
+
+  ; Nothing is running now, but File Explorer keeps Trexpanda.exe open for the
+  ; icon of its right-click menu, so the old version could not be removed and
+  ; the new files could not be copied ("Trexpanda cannot be closed" with no
+  ; Trexpanda process left). A file Windows keeps open can still be moved, so
+  ; move the old Trexpanda.exe to %TEMP% before the old version is removed.
+  ; If Explorer still holds it, it is left there and deleted by the next install.
+  StrCpy $R3 1
+  trexOldLoop:
+    Delete "$TEMP\trexpanda-old-$R3.exe"
+    ${if} ${FileExists} "$TEMP\trexpanda-old-$R3.exe"
+    ${andIf} $R3 < 9
+      IntOp $R3 $R3 + 1
+      Goto trexOldLoop
+    ${endIf}
+  ${if} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+    ClearErrors
+    Rename "$INSTDIR\${APP_EXECUTABLE_FILENAME}" "$TEMP\trexpanda-old-$R3.exe"
+    ${ifNot} ${Errors}
+      Delete "$TEMP\trexpanda-old-$R3.exe"
+      StrCpy $R4 "moved old ${APP_EXECUTABLE_FILENAME} aside (trexpanda-old-$R3.exe)"
+    ${else}
+      StrCpy $R4 "could not move old ${APP_EXECUTABLE_FILENAME} aside"
+    ${endIf}
+    ClearErrors
+    FileOpen $R5 "$TEMP\trexpanda-install.log" a
+    ${ifNot} ${Errors}
+      FileSeek $R5 0 END
+      FileWrite $R5 "installer: $R4$\r$\n"
+      FileClose $R5
+    ${endIf}
+  ${endIf}
 !macroend
 
 ; Remove Trexpanda's per-user right-click menu and trexpanda:// link handler when

@@ -27,3 +27,8 @@ assert.ok(guide.includes('## Versions'), 'CLAUDE.md has the Versions rules');
 assert.ok(guide.includes('VERSION lives only in `package.json`'), 'CLAUDE.md says where VERSION lives');
 
 console.log('versioning: ok (' + ver + ')');
+
+// Windows shows package.json "description" as the app name in the install
+// prompt (User Account Control), so it must stay just the product name.
+assert.strictEqual(pkg.description, 'Trexpanda', 'description is just "Trexpanda" (shown in the Windows install prompt)');
+console.log('versioning: install prompt name ok');
