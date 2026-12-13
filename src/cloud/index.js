@@ -34,6 +34,12 @@ const MIN_SEARCH_CHARS = 3;
 // It must be listed under Supabase → Authentication → URL Configuration.
 const PASSWORD_RESET_URL = 'https://trexpanda.com/reset-password/';
 
+// Terms: accounts are for people 18 or older. Bump TERMS_VERSION when the
+// Terms change in a way everyone must accept again.
+const TERMS_VERSION = '2026-12-13';
+const TERMS_URL = 'https://trexpanda.com/terms.html';
+const AGE_REQUIRED_MESSAGE = 'Tick the box to confirm you\'re 18 or older and accept the Terms. Accounts are for people 18 or older.';
+
 /** True when PostgREST says an RPC doesn't exist yet (migration not applied). */
 function isMissingRpc(error) {
   if (!error) return false;
@@ -105,7 +111,33 @@ class CloudService {
         username: profile ? profile.username : (user.user_metadata || {}).username || null,
         displayName: profile ? profile.display_name : (user.user_metadata || {}).display_name || null,
       },
+      // false = signed in but hasn't accepted the current Terms (older account,
+      // or the Terms changed): the app shows "Please accept our Terms" once.
+      termsAccepted: CloudService.termsAcceptedBy(user),
     };
+  }
+
+  // -- terms (18+) -------------------------------------------------------------
+  // The accepted Terms version is kept on the account (user metadata). Bump
+  // TERMS_VERSION when docs/terms.html changes in a way users must accept again.
+
+  static termsAcceptedBy(user) {
+    const meta = (user && user.user_metadata) || {};
+    return meta.terms_version === TERMS_VERSION;
+  }
+
+  static _termsRecord() {
+    const now = new Date().toISOString();
+    return { terms_version: TERMS_VERSION, terms_accepted_at: now, age_confirmed_at: now, terms_accepted: TERMS_URL };
+  }
+
+  /** Record that the signed-in user is 18+ and accepts the current Terms. */
+  async acceptTerms({ ageConfirmed } = {}) {
+    if (!ageConfirmed) throw new Error(AGE_REQUIRED_MESSAGE);
+    const client = this._requireClient();
+    const { error } = await client.auth.updateUser({ data: CloudService._termsRecord() });
+    if (error) throw error;
+    return { ok: true, version: TERMS_VERSION };
   }
 
   // -- two-step sign-in (authenticator app, TOTP) ----------------------------
@@ -451,7 +483,7 @@ class CloudService {
   }
 
   async signUp({ email, password, username, displayName, ageConfirmed }) {
-    if (!ageConfirmed) throw new Error('Please confirm you\'re 13 or older and agree to the Terms and Privacy Policy.');
+    if (!ageConfirmed) throw new Error(AGE_REQUIRED_MESSAGE);
     const client = this._requireClient();
     // The sign-up form no longer asks for a username: make one from the email
     // (taken names get a short suffix in _ensureProfile). It can be changed later.
@@ -464,8 +496,7 @@ class CloudService {
       email,
       password,
       // Keep a record of the age and terms confirmation with the account.
-      options: { data: { username: uname, display_name: displayName || uname,
-        age_confirmed_at: new Date().toISOString(), terms_accepted: 'trexpanda.com/terms.html' } },
+      options: { data: { username: uname, display_name: displayName || uname, ...CloudService._termsRecord() } },
     });
     if (error) throw error;
     // If email confirmation is disabled, we get a session immediately and can
@@ -823,6 +854,11 @@ class CloudService {
     const { data: { user } } = await client.auth.getUser();
     const meta = (user && user.user_metadata) || {};
     await this._ensureProfile(deriveUsername(meta, user || {}), meta.full_name || meta.name);
+    // The note under the Google button says continuing confirms 18+ and the
+    // Terms, so a Google sign-in records the current Terms version.
+    if (!CloudService.termsAcceptedBy(user)) {
+      try { await client.auth.updateUser({ data: CloudService._termsRecord() }); } catch (_) {}
+    }
     return { ok: true };
   }
 
@@ -1243,4 +1279,4 @@ class CloudService {
   }
 }
 
-module.exports = { CloudService, MIN_SEARCH_CHARS, PASSWORD_RESET_URL };
+module.exports = { CloudService, MIN_SEARCH_CHARS, PASSWORD_RESET_URL, TERMS_VERSION };

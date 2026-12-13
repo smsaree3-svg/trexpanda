@@ -870,6 +870,7 @@ document.addEventListener('keydown', (e) => {
   const mod = e.ctrlKey || e.metaKey;
   const editorOpen = $('modal').classList.contains('show');
   if (e.key === 'Escape') {
+    if ($('dlg-terms').classList.contains('show')) return; // must accept or sign out
     if (document.querySelector('.menu.open')) { closeMenus(); return; }
     if ($('confirm').classList.contains('show')) { closeConfirm(false); return; }
     if ($('shortcuts').classList.contains('show')) { closeShortcuts(); return; }
@@ -1258,10 +1259,36 @@ async function checkFriendRequests() {
 setInterval(checkFriendRequests, 5 * 60 * 1000);
 window.addEventListener('focus', () => { if (!checkFriendRequests.last || Date.now() - checkFriendRequests.last > 60000) { checkFriendRequests.last = Date.now(); checkFriendRequests(); } });
 
+const AGE_REQUIRED = 'Tick the box to confirm you\'re 18 or older and accept the Terms. Accounts are for people 18 or older.';
+
+// Signed-in users who haven't accepted the current Terms (older accounts, or
+// after the Terms change) see "Please accept our Terms" once per sign-in.
+function checkTerms(s) {
+  const need = !!(s && s.signedIn && s.termsAccepted === false);
+  if (need && !$('dlg-terms').classList.contains('show')) {
+    $('terms-age').checked = false;
+    $('terms-error').style.display = 'none';
+    openDialog('dlg-terms', 'terms-age');
+  } else if (!need && $('dlg-terms').classList.contains('show')) {
+    closeDialog('dlg-terms');
+  }
+}
+
+async function acceptTerms() {
+  if (!$('terms-age').checked) { dlgError('terms-error', AGE_REQUIRED); $('terms-age').focus(); return; }
+  const btn = $('terms-accept'); btn.disabled = true;
+  const res = await cc('acceptTerms', { ageConfirmed: true });
+  btn.disabled = false;
+  if (!res.ok) { dlgError('terms-error', res.error || 'Could not save. Please try again.'); return; }
+  closeDialog('dlg-terms');
+  await refreshCloud();
+}
+
 async function refreshCloud() {
   const st = await cc('status');
   cloud.status = st.ok ? st.data : { configured: false, signedIn: false, reason: st.error };
   renderCloud();
+  checkTerms(cloud.status);
   if (!cloud.status.configured || !cloud.status.signedIn) return;
 
   const [lib, fr, sh, subs] = await Promise.all([
@@ -1521,7 +1548,7 @@ async function doSignUp() {
   if (!email || !password) { authError('Email and password are required.'); return; }
   if (password.length < 8) { authError('Use at least 8 characters for your password.'); return; }
   if (password !== $('su-password2').value) { authError('The two passwords don\'t match.'); $('su-password2').focus(); return; }
-  if (!$('su-age').checked) { authError('Please confirm you\'re 13 or older and agree to the Terms and Privacy Policy.'); $('su-age').focus(); return; }
+  if (!$('su-age').checked) { authError(AGE_REQUIRED); $('su-age').focus(); return; }
   // No username to pick: one is made from the email and can be changed in Settings.
   const username = '';
   const btn = $('btn-signup'); btn.disabled = true; btn.textContent = 'Creating…';
@@ -2013,6 +2040,8 @@ function maybeShowTour() {
   $('btn-change-name').addEventListener('click', openChangeName);
   $('nm-save').addEventListener('click', saveName);
   $('nm-cancel').addEventListener('click', () => closeDialog('dlg-name'));
+  $('terms-accept').addEventListener('click', acceptTerms);
+  $('terms-signout').addEventListener('click', async () => { closeDialog('dlg-terms'); await doSignOut(); });
   $('btn-change-password').addEventListener('click', openChangePassword);
   $('pw-save').addEventListener('click', savePassword);
   $('pw-cancel').addEventListener('click', () => closeDialog('dlg-password'));

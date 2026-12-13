@@ -6,7 +6,7 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const { CloudService } = require('../src/cloud/index');
+const { CloudService, TERMS_VERSION } = require('../src/cloud/index');
 
 let passed = 0;
 const pending = [];
@@ -330,20 +330,59 @@ test('Friend requests: badge on Friends, a note for new ones, checked every few 
   assert(/setInterval\(checkFriendRequests, 5 \* 60 \* 1000\)/.test(renderer));
 });
 
-test('Sign-up asks for the age (13+) and terms confirmation, matching the Terms page', async () => {
+test('Sign-up asks for 18+ and the Terms (FilesBolt wording), matching the Terms page', async () => {
   const terms = fs.readFileSync(path.join(__dirname, '../docs/terms.html'), 'utf8');
-  assert(/at least 13 years old/.test(terms), 'Terms say 13');
-  assert(index.includes('id="su-age"') && /I'm 13 or older and I agree to the/.test(index));
-  assert(/you confirm you're 13 or older/.test(index), 'Google sign-in note');
+  const privacy = fs.readFileSync(path.join(__dirname, '../docs/privacy.html'), 'utf8');
+  assert(/18 or older to create or use an account/.test(terms), 'Terms say 18');
+  assert(!/13 years|under 13/.test(terms + privacy), 'no 13+ left on the website');
+  assert(index.includes('id="su-age"') && /I'm 18 or older, and I accept the/.test(index));
+  assert(/Continuing with Google creates your account\. You confirm you're 18 or older/.test(index), 'Google sign-in note');
+  assert(!/13 or older/.test(index + renderer));
   assert(/\$\('su-age'\)\.checked/.test(renderer));
   let sent = null;
   const c = fake();
   c.auth.signUp = async (args) => { sent = args; return { data: { session: null }, error: null }; };
   const svc = service(c);
-  await assert.rejects(svc.signUp({ email: 'a@b.test', password: 'longenough1' }), /13 or older/);
+  await assert.rejects(svc.signUp({ email: 'a@b.test', password: 'longenough1' }), /Tick the box to confirm you're 18 or older/);
   assert.strictEqual(sent, null, 'nothing sent without the confirmation');
   await svc.signUp({ email: 'a@b.test', password: 'longenough1', ageConfirmed: true });
-  assert(sent.options.data.age_confirmed_at && sent.options.data.terms_accepted);
+  const d = sent.options.data;
+  assert(d.age_confirmed_at && d.terms_accepted_at && d.terms_accepted === 'https://trexpanda.com/terms.html');
+  assert.strictEqual(d.terms_version, TERMS_VERSION);
+});
+
+test('Signed-in users who have not accepted the current Terms are asked once', async () => {
+  assert.strictEqual(CloudService.termsAcceptedBy(USER), false, 'older account');
+  assert.strictEqual(CloudService.termsAcceptedBy({ user_metadata: { terms_version: TERMS_VERSION } }), true);
+  assert.strictEqual(CloudService.termsAcceptedBy({ user_metadata: { terms_version: '2000-01-01' } }), false, 'Terms changed');
+  const c = fake();
+  const svc = service(c);
+  await assert.rejects(svc.acceptTerms({}), /18 or older/);
+  assert(!c.calls.some((x) => x[0] === 'updateUser'));
+  const r = await svc.acceptTerms({ ageConfirmed: true });
+  assert.strictEqual(r.version, TERMS_VERSION);
+  const upd = c.calls.find((x) => x[0] === 'updateUser')[1];
+  assert.strictEqual(upd.data.terms_version, TERMS_VERSION);
+  assert(upd.data.age_confirmed_at);
+  // The dialog: Accept needs the 18+ box, Escape can't dismiss it, Sign out is offered.
+  for (const id of ['dlg-terms', 'terms-age', 'terms-accept', 'terms-signout', 'terms-error']) assert(index.includes('id="' + id + '"'), id);
+  assert(/Please accept our Terms/.test(index));
+  assert(/s\.termsAccepted === false/.test(renderer));
+  assert(/dlg-terms'\)\.classList\.contains\('show'\)\) return;/.test(renderer), 'Escape ignored');
+  assert(/cc\('acceptTerms', \{ ageConfirmed: true \}\)/.test(renderer));
+});
+
+test('Google sign-in records the Terms (the note says continuing confirms 18+)', async () => {
+  const c = fake();
+  const svc = service(c);
+  svc._oauthImpl = async () => {};
+  assert.deepStrictEqual(await svc.signInWithGoogle(), { ok: true });
+  assert.strictEqual(c.calls.find((x) => x[0] === 'updateUser')[1].data.terms_version, TERMS_VERSION);
+  const c2 = fake({ user: { ...USER, user_metadata: { terms_version: TERMS_VERSION } } });
+  const svc2 = service(c2);
+  svc2._oauthImpl = async () => {};
+  await svc2.signInWithGoogle();
+  assert(!c2.calls.some((x) => x[0] === 'updateUser'), 'already accepted: nothing written');
 });
 
 Promise.all(pending).then(() => console.log(`\naccount: ${passed} passed`));
