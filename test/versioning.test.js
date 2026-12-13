@@ -7,8 +7,9 @@ const root = path.join(__dirname, '..');
 const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
 
 const pkg = JSON.parse(read('package.json'));
-const ver = pkg.version;
-assert.match(ver, /^\d+\.\d+\.\d+$/, 'package.json version is plain X.Y.Z');
+// In a hand-run build, build.yml sets "<ver>-test.<run>" before the tests run.
+assert.match(pkg.version, /^\d+\.\d+\.\d+(-test\.\d+)?$/, 'package.json version is X.Y.Z (or X.Y.Z-test.N in a test build)');
+const ver = pkg.version.replace(/-test\.\d+$/, '');
 
 const build = read('.github/workflows/build.yml');
 assert.ok(!/npm version[^\n]*GITHUB_REF_NAME/.test(build), 'release version must not be taken from the tag');
