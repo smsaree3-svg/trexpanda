@@ -10,7 +10,7 @@ const FILE = 'installer-choices.txt';
 function parseChoices(text) {
   const out = {};
   for (const line of String(text || '').split(/\r?\n/)) {
-    const m = /^\s*(launchAtLogin|explorerMenu)\s*=\s*([01])\s*$/.exec(line);
+    const m = /^\s*(launchAtLogin|explorerMenu|autoUpdate)\s*=\s*([01])\s*$/.exec(line);
     if (m) out[m[1]] = m[2] === '1';
   }
   return out;

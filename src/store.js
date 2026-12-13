@@ -812,6 +812,7 @@ class Store {
       fullContextMenu: false, // Windows 11, opt-in: full right-click menu for the whole PC (no "Show more options")
       explorerMenu: true, // Windows: "Trexpanda" submenu when right-clicking a file in File Explorer
       createHotkey: 'CommandOrControl+Shift+Y', // "Create snippet from selected text" shortcut ('off' = none)
+      autoUpdate: true, // download new versions in the background and install them when the computer is idle (Settings → Updates)
       theme: 'system', // appearance: 'system' | 'light' | 'dark' (Settings → Appearance)
     });
   }

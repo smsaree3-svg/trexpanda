@@ -1,6 +1,7 @@
 'use strict';
 
-const { app, BrowserWindow, Tray, Menu, ipcMain, globalShortcut, nativeTheme, clipboard, nativeImage, shell, dialog, screen, Notification, systemPreferences } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, globalShortcut, nativeTheme, clipboard, nativeImage, shell, dialog, screen, Notification, systemPreferences, powerMonitor } = require('electron');
+const autoUpdate = require('./auto-update');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -1146,9 +1147,16 @@ function buildTray() {
 let pendingUpdate = null; // version downloaded and waiting to install
 let lastKeyAt = Date.now();
 
-function installUpdateNow() {
+/**
+ * Install the downloaded update and reopen Trexpanda. hidden=true (a silent
+ * install while the computer is idle): if no window was open, Trexpanda comes
+ * back quietly in the tray instead of opening its window.
+ */
+function installUpdateNow({ hidden = false } = {}) {
   try {
     const { autoUpdater } = require('electron-updater');
+    const windowOpen = !!(win && !win.isDestroyed() && win.isVisible());
+    store.backend.set('updateRelaunch', autoUpdate.relaunchFlag(hidden && !windowOpen));
     stopHook();
     autoUpdater.quitAndInstall(true, true); // silent install, then reopen Trexpanda
   } catch (err) {
@@ -1178,7 +1186,12 @@ async function checkForUpdatesNow() {
     const r = await updateCheckInFlight;
     const latest = r && r.updateInfo && r.updateInfo.version;
     if (pendingUpdate) return { status: 'ready', version: pendingUpdate, current };
-    if (latest && isNewerVersion(latest, current)) return { status: 'downloading', version: latest, current };
+    if (latest && isNewerVersion(latest, current)) {
+      // Automatic updates off: the person asked, so download it now; it waits
+      // for "Restart to update".
+      if (!autoUpdater.autoDownload) autoUpdater.downloadUpdate().catch(() => {});
+      return { status: 'downloading', version: latest, current };
+    }
     return { status: 'latest', current };
   } catch (err) {
     return { status: 'error', current, message: 'Could not check for updates. Check your internet connection and try again.' };
@@ -1193,6 +1206,17 @@ function isNewerVersion(a, b) {
   const x = parse(a); const y = parse(b);
   for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); }
   return false;
+}
+
+/** Match the updater to Settings → "Keep Trexpanda up to date automatically". */
+function applyAutoUpdateSetting() {
+  if (!app.isPackaged) return;
+  try {
+    const { autoUpdater } = require('electron-updater');
+    const o = autoUpdate.updaterOptions(autoUpdate.autoUpdateEnabled(store.getSettings()), autoUpdate.canInstallSilently(process.execPath));
+    autoUpdater.autoDownload = o.autoDownload;
+    autoUpdater.autoInstallOnAppQuit = o.autoInstallOnAppQuit;
+  } catch (_) {}
 }
 
 /** Open the main window and ask it to do something (from the menu or tray). */
@@ -1370,6 +1394,7 @@ function registerIpc() {
     if (typeof s.launchAtLogin === 'boolean') {
       applyLoginItem(s.launchAtLogin);
     }
+    if (typeof s.autoUpdate === 'boolean') applyAutoUpdateSetting();
     pushState();
     return { ok: true };
   });
@@ -1606,6 +1631,9 @@ if (!gotLock) {
         uptimeSec: require('os').uptime(),
       });
     } catch (_) {}
+    // Restarted by a silent update while Trexpanda was only in the tray: stay there.
+    if (autoUpdate.startHiddenAfterUpdate(store.backend.get('updateRelaunch', null))) startedAtLogin = true;
+    store.backend.set('updateRelaunch', null);
     appReady = true;
     if (!launchRequest) launchRequest = shellInt.parseLaunch(process.argv);
     if (launchRequest) { handleLaunch(launchRequest); launchRequest = null; }
@@ -1617,16 +1645,19 @@ if (!gotLock) {
     scheduleSync();
     resolveEntitlement().catch(() => {}); // resolve Free/Pro in the background
 
-    // Auto-update from GitHub Releases. Trexpanda lives in the tray for days, so
-    // check at start-up and then every 4 hours; a downloaded update installs the
-    // next time the app restarts (with a system notification).
+    // Updates. Trexpanda lives in the tray for days, so it checks at start-up
+    // and then every hour. With "Keep Trexpanda up to date automatically" on
+    // (the default), a new version downloads in the background and installs
+    // by itself once the computer has been idle (no keys, no mouse, no
+    // Trexpanda window in use) for 10 minutes, or when Trexpanda quits; it
+    // comes back in the tray with expansion on. Off: only "Check for updates"
+    // downloads, and only "Restart to update" installs. See src/auto-update.js.
     try {
       // macOS only installs updates to code-signed apps; unsigned Mac builds get
       // new versions from the website instead.
       if (process.platform !== 'darwin' || app.isPackaged) {
         const { autoUpdater } = require('electron-updater');
-        autoUpdater.autoDownload = true;
-        autoUpdater.autoInstallOnAppQuit = true;
+        applyAutoUpdateSetting();
         let notified = false;
         autoUpdater.on('update-downloaded', (info) => {
           pendingUpdate = info.version;
@@ -1634,20 +1665,34 @@ if (!gotLock) {
           pushState(); // Settings then offers Restart to update
           if (notified) return; // once, not every check
           notified = true;
+          const auto = autoUpdate.autoUpdateEnabled(store.getSettings()) && autoUpdate.canInstallSilently(process.execPath);
           try {
             const n = new Notification({ title: 'Trexpanda update ready',
-              body: `Version ${info.version} installs automatically when you're not typing. Click to restart now.` });
+              body: auto
+                ? `Version ${info.version} installs by itself when you're not using your computer. Click to restart now.`
+                : `Version ${info.version} is downloaded. Click to restart Trexpanda and finish.` });
             n.on('click', () => installUpdateNow());
             n.show();
           } catch (_) {}
         });
-        // Install by itself: once an update is downloaded, restart Trexpanda the
-        // first time the keyboard has been quiet for 10 minutes (takes a few
-        // seconds, then it is back in the tray with expansion on).
         setInterval(() => {
-          if (pendingUpdate && Date.now() - lastKeyAt > 10 * 60 * 1000) installUpdateNow();
+          const st = store.getSettings();
+          let systemIdleSec = -1;
+          try { systemIdleSec = powerMonitor.getSystemIdleTime(); } catch (_) {}
+          const focused = BrowserWindow.getAllWindows().some((w) => !w.isDestroyed() && w.isFocused());
+          if (autoUpdate.shouldInstallNow({
+            pending: pendingUpdate,
+            autoUpdate: autoUpdate.autoUpdateEnabled(st),
+            silentOk: autoUpdate.canInstallSilently(process.execPath),
+            systemIdleSec,
+            msSinceKey: Date.now() - lastKeyAt,
+            windowFocused: focused,
+          })) installUpdateNow({ hidden: true });
         }, 60 * 1000);
-        const check = () => autoUpdater.checkForUpdates().catch(() => {});
+        const check = () => {
+          if (!autoUpdate.autoUpdateEnabled(store.getSettings())) return; // off: only on request
+          autoUpdater.checkForUpdates().catch(() => {});
+        };
         check();
         setInterval(check, 60 * 60 * 1000);
       }

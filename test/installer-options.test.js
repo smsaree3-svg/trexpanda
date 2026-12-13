@@ -18,12 +18,13 @@ test('no Terms page in the installer (Terms are accepted in the app); Welcome pa
   assert.ok(!fs.existsSync(path.join(root, 'build', 'license.txt')) && !fs.existsSync(path.join(root, 'build', 'eula.txt')));
   assert.match(nsh, /!macro customWelcomePage\s*\n\s*!insertmacro MUI_PAGE_WELCOME/);
 });
-test('options page asks three questions, all ticked by default, skipped on auto-update', () => {
+test('options page asks four questions, all ticked by default, skipped on auto-update', () => {
   assert.match(nsh, /!macro customPageAfterChangeDir/);
   assert.match(nsh, /Start Trexpanda in the background when Windows starts/);
   assert.match(nsh, /right-click menu/);
   assert.match(nsh, /Create a Desktop shortcut/);
-  assert.strictEqual((nsh.match(/\$\{NSD_Check\}/g) || []).length, 3);
+  assert.match(nsh, /Keep Trexpanda up to date automatically/);
+  assert.strictEqual((nsh.match(/\$\{NSD_Check\}/g) || []).length, 4);
   assert.match(nsh, /Function trexOptionsShow[\s\S]*?\$\{if\} \$\{isUpdated\}\s*Abort/);
 });
 test('choices reach the app and an unticked desktop shortcut is removed (fresh installs only)', () => {
@@ -35,7 +36,7 @@ test('choices reach the app and an unticked desktop shortcut is removed (fresh i
     'choices applied before the menu and login item are set up');
 });
 test('parseChoices reads 1/0 for known keys only', () => {
-  assert.deepStrictEqual(parseChoices('launchAtLogin=0\r\nexplorerMenu=1\r\nother=1\r\n'), { launchAtLogin: false, explorerMenu: true });
+  assert.deepStrictEqual(parseChoices('launchAtLogin=0\r\nexplorerMenu=1\r\nautoUpdate=0\r\nother=1\r\n'), { launchAtLogin: false, explorerMenu: true, autoUpdate: false });
   assert.deepStrictEqual(parseChoices(''), {});
 });
 test('takeInstallerChoices reads then deletes the file; none means null', () => {
