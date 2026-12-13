@@ -28,7 +28,8 @@ Maintainer: **Harshil Bansal** (took over from the owner, Amit Roda, Dec 2026). 
 ## How a change ships
 1. Branch from `main`, make the change with tests, open a PR. CI must be green.
 2. Merge to `main`. The **website** (`docs/`) is live within a minute.
-3. **Desktop release**: push a tag `vX.Y.Z` (next patch after the newest `v*` tag; the version comes from the tag).
+3. **Desktop release**: bump `version` in `package.json` on `main` (see Versions), add it to `RELEASES.md`, then push the
+   matching tag `vX.Y.Z`. The build fails if the tag and `package.json` differ.
    `build.yml` builds Windows and Mac installers and publishes a GitHub Release; installed apps auto-update.
    Windows is signed as **Lumisha LLC** with Azure Artifact Signing (account `trexpanda-signing`, profile
    `trexpanda-public`); Mac is signed and notarized with the Apple Developer ID. Details: `SIGNING.md`.
@@ -49,9 +50,29 @@ Maintainer: **Harshil Bansal** (took over from the owner, Amit Roda, Dec 2026). 
 5. Every change ships with tests; a UI change keeps every element the scripts use (`test/renderer-ids.test.js` checks).
 6. Phone apps are free for launch; in-app subscriptions (Apple/Google billing) come after the iPhone app is live.
 
+## Versions
+- Always `git pull` main before changing anything; build only from main via GitHub Actions
+  (`gh workflow run build.yml --ref main`). Never build from a feature branch for someone to test unless they ask.
+- VERSION lives only in `package.json` (`"version"`). The app's About box, the installer name, the release tag and the
+  update files all read it from there. Bump it before every build meant for release; never reuse a number.
+  Small fix: 0.3.27 → 0.3.28.
+- Installer name and release tag include the version: releases are tagged `v<ver>` and carry `Trexpanda-Setup-<ver>.exe`
+  (plus the fixed name `Trexpanda-Setup.exe`, which the website's download link uses; never remove it).
+  Test builds (run by hand, not tagged) are `<ver>-test.<run>`: installer `Trexpanda-Setup-<ver>-test.<run>.exe`
+  on a draft release `test-<ver>-<run>`, whose notes give the branch, commit and SHA-256.
+- Before saying a build is ready, confirm its version = VERSION in main and the newest commit of main is in it
+  (compare the commit in the draft release notes with `git rev-parse origin/main`), and that the SHA-256 of the file on
+  the Desktop matches the release notes.
+- Never edit or build from old folders, Desktop copies or downloaded installers.
+- Add each release to the release log `RELEASES.md` (version, date, what changed).
+- Release rule: nothing reaches users (a `v*` tag, a published release) until the person has tested it on their PC and
+  shown the team, and says go. Merging to `main` does not update the desktop apps; pushing a `v*` tag does.
+
 ## Current state (Dec 2026)
 - Desktop: latest release v0.3.26. `main` has unreleased work for **0.3.27**: new sidebar design, Help & support and
-  Support desk, Settings fix. Release it by pushing tag `v0.3.27` once checked.
+  Support desk, Settings fix, plus PRs 26, 30 and 32 (redesign, account features, selection snippet), merged 13 Dec.
+  `package.json` says 0.3.27. Before releasing, apply `supabase/migrations/20261212b_two_step_required.sql` and
+  `20261213_account_features.sql` (not applied yet). Release it by pushing tag `v0.3.27` once checked.
 - Support center: code is merged, but the database migration `supabase/migrations/20261129_support_center.sql` and
   the Edge Function `support-sync` (deploy with `--no-verify-jwt`) are **not applied yet**. Until then Help & support
   says it is not available. After applying, run the `support-sync` workflow once.
