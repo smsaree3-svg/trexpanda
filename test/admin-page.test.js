@@ -62,6 +62,15 @@ assert(!/innerHTML\s*=\s*[a-z]+\.(body|description|title|steps)\b/.test(js), 'ti
 assert(/sessionStorage/.test(js) && !/localStorage/.test(js), 'the admin session stays in this tab only');
 ok('no secrets or third-party scripts, not indexed, tab-only session');
 
+// Admins are signed out 12 hours after signing in. Only a new sign-in restarts the clock; token refreshes and two-step keep it.
+assert(/MAX_SESSION_MS = 12 \* 60 \* 60 \* 1000/.test(js), 'console must sign admins out after 12 hours');
+assert(/grant_type=password[^\n]*\), true\);/.test(js), 'a password sign-in must start the 12-hour clock');
+assert(/type: 'recovery'[^\n]*\), true\);/.test(js), 'a reset-code sign-in must start the 12-hour clock');
+assert(/factors\/' \+ factorId \+ '\/verify'[^\n]*\}\)\);/.test(js), 'two-step must not restart the 12-hour clock');
+assert(/if \(!session \|\| checkTimeout\(\)\)/.test(js), 'every server call checks the 12-hour limit');
+assert(/if \(!checkTimeout\(\)\) route\(\);/.test(js), 'opening the page checks the 12-hour limit');
+ok('admins are signed out 12 hours after signing in');
+
 console.log('admin page: ' + n + ' passed');
 
 // The console has no guessable address: no docs/admin, and no public page links to it.
