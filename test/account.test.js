@@ -82,7 +82,7 @@ test('signing in before confirming sends a new code instead of an error', async 
 });
 
 test('sign-up needs 8+ character passwords', async () => {
-  await assert.rejects(service(fake()).signUp({ email: 'a@b.c', password: 'short', username: 'sam' }), /at least 8/);
+  await assert.rejects(service(fake()).signUp({ email: 'a@b.c', password: 'short', username: 'sam', ageConfirmed: true }), /at least 8/);
 });
 
 test('forgot password: code is a recovery code; two-step asks for the app code next', async () => {
@@ -289,7 +289,7 @@ test('signUp without a username makes one from the email', async () => {
   const c = fake();
   c.auth.signUp = async (args) => { sent = args; return { data: { session: null }, error: null }; };
   const svc = service(c);
-  const res = await svc.signUp({ email: 'Jordan.Lee+x@example.test', password: 'longenough1' });
+  const res = await svc.signUp({ email: 'Jordan.Lee+x@example.test', password: 'longenough1', ageConfirmed: true });
   assert.deepStrictEqual(res, { needsConfirmation: true, email: 'Jordan.Lee+x@example.test' });
   assert.strictEqual(sent.options.data.username, 'jordan.lee');
 });
@@ -328,6 +328,22 @@ test('Friend requests: badge on Friends, a note for new ones, checked every few 
   update([]);
   assert.strictEqual(els['friends-badge'].style.display, 'none');
   assert(/setInterval\(checkFriendRequests, 5 \* 60 \* 1000\)/.test(renderer));
+});
+
+test('Sign-up asks for the age (13+) and terms confirmation, matching the Terms page', async () => {
+  const terms = fs.readFileSync(path.join(__dirname, '../docs/terms.html'), 'utf8');
+  assert(/at least 13 years old/.test(terms), 'Terms say 13');
+  assert(index.includes('id="su-age"') && /I'm 13 or older and I agree to the/.test(index));
+  assert(/you confirm you're 13 or older/.test(index), 'Google sign-in note');
+  assert(/\$\('su-age'\)\.checked/.test(renderer));
+  let sent = null;
+  const c = fake();
+  c.auth.signUp = async (args) => { sent = args; return { data: { session: null }, error: null }; };
+  const svc = service(c);
+  await assert.rejects(svc.signUp({ email: 'a@b.test', password: 'longenough1' }), /13 or older/);
+  assert.strictEqual(sent, null, 'nothing sent without the confirmation');
+  await svc.signUp({ email: 'a@b.test', password: 'longenough1', ageConfirmed: true });
+  assert(sent.options.data.age_confirmed_at && sent.options.data.terms_accepted);
 });
 
 Promise.all(pending).then(() => console.log(`\naccount: ${passed} passed`));
