@@ -10,6 +10,7 @@ const { Expander } = require('./expander');
 const { Store, mergeSnippetsForSync, combineUsage, safeFileName, genSnippetId, addsNewSnippets } = require('./store');
 const { charFor, isShortcutChord, K, CAPS_LOCK } = require('./keymap');
 const selection = require('./selection');
+const shellInt = require('./shell-integration');
 const inject = require('./inject');
 const { fetchTeamLibrary, writeTeamLibrary } = require('./sync');
 const { CloudService } = require('./cloud');
@@ -916,7 +917,7 @@ function flushPrefill() {
 
 /** Open the New snippet editor with this text filled in as what it expands to. */
 function openNewSnippetWith(sel, hint) {
-  pendingPrefill = { text: sel.text || '', html: sel.html || '', hint: hint || '' };
+  pendingPrefill = { text: sel.text || '', html: sel.html || '', attachment: sel.attachment || null, hint: hint || sel.hint || '' };
   createWindow();
   if (win && !win.isDestroyed()) {
     if (win.isMinimized()) win.restore();
@@ -957,6 +958,41 @@ async function createSnippetFromSelection() {
 function createSnippetFromClipboard() {
   const sel = selection.readClipboard(clipboard);
   openNewSnippetWith(sel, sel.text || sel.html ? '' : 'Nothing is copied right now. Type or paste what this snippet should insert.');
+}
+
+/**
+ * Act on how Trexpanda was launched: Explorer's "Create snippet from this file",
+ * a trexpanda:// link from the browser extension, or "Open Trexpanda".
+ */
+function handleLaunch(req) {
+  if (!req) return false;
+  if (req.kind === 'file') openNewSnippetWith(shellInt.fileToPrefill(req.path));
+  else if (req.kind === 'link') openNewSnippetWith({ text: req.text || '' });
+  else if (req.kind === 'clipboard') createSnippetFromClipboard();
+  else createWindow();
+  return true;
+}
+
+/** Add (or remove) the "Trexpanda" submenu in File Explorer's right-click menu. */
+function applyExplorerMenu() {
+  if (process.platform !== 'win32' || !app.isPackaged) return;
+  const { execFile } = require('child_process');
+  const cmds = store.getSettings().explorerMenu === false
+    ? [shellInt.explorerMenuRemoveCommand()]
+    : shellInt.explorerMenuCommands(process.execPath);
+  (function next(i) {
+    if (i >= cmds.length) return;
+    execFile('reg', cmds[i], { windowsHide: true }, () => next(i + 1));
+  })(0);
+}
+
+function registerProtocol() {
+  try {
+    if (process.platform === 'win32' && !app.isPackaged) return; // dev runs would register electron.exe
+    if (!app.isDefaultProtocolClient(shellInt.PROTOCOL)) app.setAsDefaultProtocolClient(shellInt.PROTOCOL);
+  } catch (err) {
+    console.error('Could not register trexpanda links:', err && err.message);
+  }
 }
 
 /** Register (or re-register) the "Create snippet from selection" shortcut. */
@@ -1142,6 +1178,7 @@ function registerIpc() {
     reconcileHook(); // start/stop the keyboard hook to match the new enabled state
     refreshTrayMenu();
     applyCreateHotkey();
+    if (typeof s.explorerMenu === 'boolean') applyExplorerMenu();
     scheduleSync();
     if (typeof s.launchAtLogin === 'boolean') {
       applyLoginItem(s.launchAtLogin);
@@ -1302,11 +1339,22 @@ function registerIpc() {
 // Lifecycle
 // ---------------------------------------------------------------------------
 
+let appReady = false;
+let launchRequest = null; // how this launch was started (file, link), handled once ready
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
 } else {
-  app.on('second-instance', () => createWindow());
+  app.on('second-instance', (_e, argv) => {
+    if (!appReady) return;
+    if (!handleLaunch(shellInt.parseLaunch(argv))) createWindow();
+  });
+  // Mac: trexpanda:// links arrive as an event (possibly before the app is ready).
+  app.on('open-url', (e, url) => {
+    e.preventDefault();
+    const req = shellInt.parseLink(url);
+    if (appReady) handleLaunch(req); else launchRequest = req;
+  });
 
   app.whenReady().then(() => {
     initStore();
@@ -1324,6 +1372,8 @@ if (!gotLock) {
     registerIpc();
     buildTray();
     applyCreateHotkey();
+    applyExplorerMenu();
+    registerProtocol();
     // Start with the computer by default (once for existing installs too; the
     // user can still switch it off in Settings), and when started that way stay
     // quietly in the tray instead of opening the window.
@@ -1334,7 +1384,10 @@ if (!gotLock) {
     applyLoginItem(store.getSettings().launchAtLogin);
     let startedAtLogin = process.argv.includes('--hidden');
     try { if (process.platform === 'darwin' && app.getLoginItemSettings().wasOpenedAtLogin) startedAtLogin = true; } catch (_) {}
-    if (!startedAtLogin) createWindow();
+    appReady = true;
+    if (!launchRequest) launchRequest = shellInt.parseLaunch(process.argv);
+    if (launchRequest) { handleLaunch(launchRequest); launchRequest = null; }
+    else if (!startedAtLogin) createWindow();
     createSuggestWindow(); // pre-warm the popup so first show is instant
 
     if (store.getSettings().enabled) startHook();

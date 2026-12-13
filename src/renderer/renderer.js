@@ -373,6 +373,8 @@ function renderSettings() {
   $('set-launch').checked = !!s.launchAtLogin;
   $('set-suggest').checked = s.showSuggestions !== false;
   $('set-errors').checked = s.sendErrorReports !== false;
+  $('set-explorer').checked = s.explorerMenu !== false;
+  $('explorer-row').style.display = /Win/i.test(navigator.platform || '') ? '' : 'none';
   const hk = s.createHotkey === undefined ? 'CommandOrControl+Shift+Y' : (s.createHotkey || 'off');
   $('set-hotkey').value = hk;
   if (!$('set-hotkey').value) $('set-hotkey').value = 'CommandOrControl+Shift+Y';
@@ -543,6 +545,7 @@ async function saveSettings() {
     showSuggestions: $('set-suggest').checked,
     sendErrorReports: $('set-errors').checked,
     createHotkey: $('set-hotkey').value,
+    explorerMenu: $('set-explorer').checked,
   });
   refresh();
 }
@@ -1273,6 +1276,7 @@ window.api.onPrefillSnippet(async (p) => {
   const html = p && p.html ? sanitizeHtml(p.html) : '';
   if (html && html.replace(/<[^>]*>/g, '').trim()) $('edit-repl').innerHTML = html;
   else if (p && p.text) $('edit-repl').innerHTML = textToHtml(p.text);
+  if (p && p.attachment && p.attachment.data) { editAttachment = p.attachment; renderAttachment(); }
   if (p && p.hint) editMsg(p.hint);
   $('edit-trigger').focus();
 });

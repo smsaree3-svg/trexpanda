@@ -786,6 +786,7 @@ class Store {
       publishToCloud: false, // auto-publish personal snippets to my cloud library
       typingWpm: 35, // typing speed used for the time-saved estimate
       sendErrorReports: true, // send redacted automatic error reports (Settings → Behaviour)
+      explorerMenu: true, // Windows: "Trexpanda" submenu when right-clicking a file in File Explorer
       createHotkey: 'CommandOrControl+Shift+Y', // "Create snippet from selected text" shortcut ('off' = none)
     });
   }
