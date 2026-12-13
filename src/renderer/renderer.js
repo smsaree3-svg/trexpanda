@@ -1521,10 +1521,11 @@ async function doSignUp() {
   if (!email || !password) { authError('Email and password are required.'); return; }
   if (password.length < 8) { authError('Use at least 8 characters for your password.'); return; }
   if (password !== $('su-password2').value) { authError('The two passwords don\'t match.'); $('su-password2').focus(); return; }
+  if (!$('su-age').checked) { authError('Please confirm you\'re 13 or older and agree to the Terms and Privacy Policy.'); $('su-age').focus(); return; }
   // No username to pick: one is made from the email and can be changed in Settings.
   const username = '';
   const btn = $('btn-signup'); btn.disabled = true; btn.textContent = 'Creating…';
-  const res = await cc('signUp', { email, password, username, displayName });
+  const res = await cc('signUp', { email, password, username, displayName, ageConfirmed: true });
   btn.disabled = false; btn.textContent = 'Create account';
   if (!res.ok) { authError(res.error); return; }
   if (res.data && res.data.needsConfirmation) { showCodeStep(email); return; }

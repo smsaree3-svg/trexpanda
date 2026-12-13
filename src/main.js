@@ -1599,7 +1599,13 @@ if (!gotLock) {
     }
     applyLoginItem(store.getSettings().launchAtLogin);
     let startedAtLogin = process.argv.includes('--hidden');
-    try { if (process.platform === 'darwin' && app.getLoginItemSettings().wasOpenedAtLogin) startedAtLogin = true; } catch (_) {}
+    try {
+      startedAtLogin = require('./login-start').startedAtLogin({
+        argv: process.argv, platform: process.platform,
+        loginItem: process.platform === 'darwin' ? app.getLoginItemSettings() : {},
+        uptimeSec: require('os').uptime(),
+      });
+    } catch (_) {}
     appReady = true;
     if (!launchRequest) launchRequest = shellInt.parseLaunch(process.argv);
     if (launchRequest) { handleLaunch(launchRequest); launchRequest = null; }

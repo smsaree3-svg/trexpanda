@@ -592,6 +592,10 @@
 .pw-s1 span{width:25%;background:#e8a33d}.pw-s2 span{width:50%;background:#e8c23d}.pw-s3 span{width:75%;background:#3d8ee8}.pw-s4 span{width:100%;background:#2fa86b}
 #su-match.ok{color:#2fa86b}
 .tab-badge{margin-left:auto;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--accent,#007AFF);color:#fff;font-size:11px;font-weight:700;line-height:18px;text-align:center}
+.check-row{display:flex;align-items:flex-start;gap:8px;margin:12px 0 0;font-weight:400;font-size:13px;line-height:1.45;cursor:pointer}
+.check-row input{margin-top:2px;flex:0 0 auto;width:auto}
+.check-row a,.legal-note a{color:var(--accent,#007AFF)}
+.legal-note{text-align:center;margin:8px 0 0;font-size:12px}
 </style>
 </head>
 <body>
@@ -1081,6 +1085,7 @@
           <div id="google-wait" class="google-wait" style="display:none">
             Closed the browser by mistake? <button class="linklike" id="btn-google-cancel">Cancel and try again</button>
           </div>
+          <p class="hint legal-note">By continuing with Google, you confirm you're 13 or older and agree to the <a href="https://trexpanda.com/terms.html" target="_blank" rel="noopener">Terms</a> and <a href="https://trexpanda.com/privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.</p>
           <div class="or-divider"><span>or use email</span></div>
           </div>
 
@@ -1112,6 +1117,7 @@
             <label>Confirm password</label>
             <div class="pw-wrap"><input type="password" id="su-password2" placeholder="type it again" autocomplete="new-password" /><button type="button" class="pw-eye" data-eye="su-password2" aria-label="Show password" title="Show password"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button></div>
             <p class="hint" id="su-match"></p>
+            <label class="check-row"><input type="checkbox" id="su-age" /> <span>I'm 13 or older and I agree to the <a href="https://trexpanda.com/terms.html" target="_blank" rel="noopener">Terms</a> and <a href="https://trexpanda.com/privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.</span></label>
             <div class="modal-actions" style="justify-content:flex-start;margin-top:16px">
               <button class="primary" id="btn-signup">Create account</button>
             </div>
