@@ -1,0 +1,4 @@
+# Check text files out with LF everywhere, including Windows CI runners. The tests
+# compare generated files (admin-actions/index.ts, auth email templates) byte for
+# byte, and a CRLF checkout on Windows made them fail before the installer built.
+* text=auto eol=lf

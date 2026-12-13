@@ -9,6 +9,8 @@ const { exec } = require('child_process');
 const { Expander } = require('./expander');
 const { Store, mergeSnippetsForSync, combineUsage, safeFileName, genSnippetId, addsNewSnippets } = require('./store');
 const { charFor, isShortcutChord, K, CAPS_LOCK } = require('./keymap');
+const selection = require('./selection');
+const shellInt = require('./shell-integration');
 const inject = require('./inject');
 const { SuggestNav, isNavKey, NAV_ACCELERATORS } = require('./suggest-nav');
 const { CaretLocator, placePopup } = require('./caret');
@@ -55,6 +57,10 @@ let stats = {
 // Shift / Caps Lock tracking for the global hook.
 const SHIFT_CODES = new Set([42, 54]);
 let shiftDown = false;
+// Modifier keys the user is holding right now (uiohook keycodes), so "Create
+// snippet from selection" can wait for the shortcut keys to be released.
+const MODIFIER_CODES = new Set([29, 3613, 42, 54, 56, 3640, 3675, 3676]);
+const heldModifiers = new Set();
 let capsOn = false;
 // True while WE are injecting keystrokes (Backspaces + paste). The global hook
 // also captures our synthetic events; without this guard those re-enter
@@ -286,11 +292,13 @@ function reconcileHook() {
 }
 
 function onKeyUp(e) {
+  if (MODIFIER_CODES.has(e.keycode)) heldModifiers.delete(e.keycode);
   if (SHIFT_CODES.has(e.keycode)) shiftDown = false;
 }
 
 async function onKeyDown(e) {
   lastKeyAt = Date.now();
+  if (MODIFIER_CODES.has(e.keycode)) heldModifiers.add(e.keycode);
   // Ignore the synthetic keystrokes we inject during an expansion so they don't
   // re-enter the engine and corrupt the buffer / re-fire triggers.
   if (injecting) return;
@@ -990,7 +998,130 @@ function createWindow() {
   });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   win.on('closed', () => { win = null; hintStillRunning(); });
-  win.webContents.on('did-finish-load', pushState);
+  win.webContents.on('did-finish-load', () => { pushState(); flushPrefill(); });
+}
+
+// ---------------------------------------------------------------------------
+// Create snippet from selection (global shortcut) / from copied text (tray)
+// ---------------------------------------------------------------------------
+
+let pendingPrefill = null; // { text, html } waiting for the window to load
+let registeredHotkey = '';
+let capturing = false;
+
+function flushPrefill() {
+  if (!pendingPrefill || !win || win.isDestroyed() || win.webContents.isLoading()) return;
+  win.webContents.send('prefill-snippet', pendingPrefill);
+  pendingPrefill = null;
+}
+
+/** Open the New snippet editor with this text filled in as what it expands to. */
+function openNewSnippetWith(sel, hint) {
+  pendingPrefill = { text: sel.text || '', html: sel.html || '', attachment: sel.attachment || null, hint: hint || sel.hint || '' };
+  createWindow();
+  if (win && !win.isDestroyed()) {
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+  }
+  flushPrefill();
+}
+
+async function createSnippetFromSelection() {
+  if (capturing) return;
+  capturing = true;
+  try {
+    let sel = { text: '', html: '' };
+    if (inject.available()) {
+      injecting = true; // our Ctrl+C must not reach the expansion engine
+      try {
+        sel = await selection.captureSelection({
+          clipboard,
+          sendCopy: () => inject.copy(),
+          modifiersDown: () => (hookRunning ? heldModifiers.size > 0 : null),
+        });
+      } finally {
+        injecting = false;
+        expander.reset();
+      }
+    }
+    const label = selection.hotkeyLabel(registeredHotkey, process.platform);
+    openNewSnippetWith(sel, sel.text || sel.html ? ''
+      : 'No selected text was found. Select text in any app, then press ' + label + ', or paste it here.');
+  } catch (err) {
+    console.error('Create snippet from selection failed:', err && err.message);
+  } finally {
+    capturing = false;
+  }
+}
+
+function createSnippetFromClipboard() {
+  const sel = selection.readClipboard(clipboard);
+  openNewSnippetWith(sel, sel.text || sel.html ? '' : 'Nothing is copied right now. Type or paste what this snippet should insert.');
+}
+
+/**
+ * Act on how Trexpanda was launched: Explorer's "Create snippet from this file",
+ * a trexpanda:// link from the browser extension, or "Open Trexpanda".
+ */
+function handleLaunch(req) {
+  if (!req) return false;
+  if (req.kind === 'file') openNewSnippetWith(shellInt.fileToPrefill(req.path));
+  else if (req.kind === 'link') openNewSnippetWith({ text: req.text || '' });
+  else if (req.kind === 'clipboard') createSnippetFromClipboard();
+  else createWindow();
+  return true;
+}
+
+/** Add (or remove) the "Trexpanda" submenu in File Explorer's right-click menu. */
+function applyExplorerMenu() {
+  if (process.platform !== 'win32' || !app.isPackaged) return;
+  const { execFile } = require('child_process');
+  const cmds = store.getSettings().explorerMenu === false
+    ? [shellInt.explorerMenuRemoveCommand()]
+    : shellInt.explorerMenuCommands(process.execPath);
+  (function next(i) {
+    if (i >= cmds.length) return;
+    execFile('reg', cmds[i], { windowsHide: true }, () => next(i + 1));
+  })(0);
+}
+
+/** Opt-in (Windows 11): full right-click menu for the whole PC, then restart Explorer. */
+function applyFullMenu(on) {
+  if (!shellInt.isWindows11(process.platform, os.release())) return;
+  const { execFile, spawn } = require('child_process');
+  const [cmd] = shellInt.fullMenuCommands(on);
+  execFile('reg', cmd, { windowsHide: true }, () => {
+    execFile('taskkill', ['/f', '/im', 'explorer.exe'], { windowsHide: true }, () => {
+      setTimeout(() => {
+        try { spawn('explorer.exe', [], { detached: true, stdio: 'ignore' }).unref(); } catch (_) {}
+      }, 800);
+    });
+  });
+}
+
+function registerProtocol() {
+  try {
+    if (process.platform === 'win32' && !app.isPackaged) return; // dev runs would register electron.exe
+    if (!app.isDefaultProtocolClient(shellInt.PROTOCOL)) app.setAsDefaultProtocolClient(shellInt.PROTOCOL);
+  } catch (err) {
+    console.error('Could not register trexpanda links:', err && err.message);
+  }
+}
+
+/** Register (or re-register) the "Create snippet from selection" shortcut. */
+function applyCreateHotkey() {
+  const want = selection.hotkeyFor(store.getSettings().createHotkey);
+  if (want === registeredHotkey) return;
+  if (registeredHotkey) { try { globalShortcut.unregister(registeredHotkey); } catch (_) {} }
+  registeredHotkey = '';
+  if (!want) return;
+  try {
+    if (globalShortcut.register(want, () => { createSnippetFromSelection(); })) registeredHotkey = want;
+    else console.error('Create-snippet shortcut is in use by another app:', want);
+  } catch (err) {
+    console.error('Could not register create-snippet shortcut:', err && err.message);
+  }
 }
 
 function trayIcon() {
@@ -1093,6 +1224,7 @@ function refreshTrayMenu() {
   const settings = store.getSettings();
   const menu = Menu.buildFromTemplate([
     { label: 'Open Snippet Manager', click: () => createWindow() },
+    { label: 'New snippet from copied text', click: () => createSnippetFromClipboard() },
     { type: 'separator' },
     {
       label: settings.enabled ? 'Expansion: On' : 'Expansion: Off',
@@ -1165,6 +1297,8 @@ function pushState() {
       hookError: uiohookError ? String(uiohookError.message || uiohookError) : null,
       macAccessibility: macTrusted,
       cloudConfigured: !!(cloud && cloud.configured()),
+      createHotkey: registeredHotkey ? selection.hotkeyLabel(registeredHotkey, process.platform) : '',
+      windows11: shellInt.isWindows11(process.platform, os.release()),
     },
   });
 }
@@ -1191,6 +1325,8 @@ function registerIpc() {
       hookError: uiohookError ? String(uiohookError.message || uiohookError) : null,
       macAccessibility: macTrusted,
       cloudConfigured: !!(cloud && cloud.configured()),
+      createHotkey: registeredHotkey ? selection.hotkeyLabel(registeredHotkey, process.platform) : '',
+      windows11: shellInt.isWindows11(process.platform, os.release()),
     },
   }));
 
@@ -1220,11 +1356,15 @@ function registerIpc() {
 
   ipcMain.handle('save-settings', (_e, next) => {
     const s = next && typeof next === 'object' ? next : {};
+    const fullMenuBefore = !!store.getSettings().fullContextMenu;
     store.setSettings(s);
     if (typeof s.theme === 'string') applyTheme(s.theme);
     rebuildEngine();
     reconcileHook(); // start/stop the keyboard hook to match the new enabled state
     refreshTrayMenu();
+    applyCreateHotkey();
+    if (typeof s.explorerMenu === 'boolean') applyExplorerMenu();
+    if (typeof s.fullContextMenu === 'boolean' && s.fullContextMenu !== fullMenuBefore) applyFullMenu(s.fullContextMenu);
     scheduleSync();
     if (typeof s.launchAtLogin === 'boolean') {
       applyLoginItem(s.launchAtLogin);
@@ -1403,11 +1543,22 @@ function registerIpc() {
 // Lifecycle
 // ---------------------------------------------------------------------------
 
+let appReady = false;
+let launchRequest = null; // how this launch was started (file, link), handled once ready
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
 } else {
-  app.on('second-instance', () => createWindow());
+  app.on('second-instance', (_e, argv) => {
+    if (!appReady) return;
+    if (!handleLaunch(shellInt.parseLaunch(argv))) createWindow();
+  });
+  // Mac: trexpanda:// links arrive as an event (possibly before the app is ready).
+  app.on('open-url', (e, url) => {
+    e.preventDefault();
+    const req = shellInt.parseLink(url);
+    if (appReady) handleLaunch(req); else launchRequest = req;
+  });
 
   app.whenReady().then(() => {
     initStore();
@@ -1426,6 +1577,9 @@ if (!gotLock) {
     rebuildEngine();
     registerIpc();
     buildTray();
+    applyCreateHotkey();
+    applyExplorerMenu();
+    registerProtocol();
     // Start with the computer by default (once for existing installs too; the
     // user can still switch it off in Settings), and when started that way stay
     // quietly in the tray instead of opening the window.
@@ -1436,7 +1590,10 @@ if (!gotLock) {
     applyLoginItem(store.getSettings().launchAtLogin);
     let startedAtLogin = process.argv.includes('--hidden');
     try { if (process.platform === 'darwin' && app.getLoginItemSettings().wasOpenedAtLogin) startedAtLogin = true; } catch (_) {}
-    if (!startedAtLogin) createWindow();
+    appReady = true;
+    if (!launchRequest) launchRequest = shellInt.parseLaunch(process.argv);
+    if (launchRequest) { handleLaunch(launchRequest); launchRequest = null; }
+    else if (!startedAtLogin) createWindow();
     createSuggestWindow(); // pre-warm the popup so first show is instant
     caret.start(); // Windows: caret-position helper, so the popup opens at the text cursor
 
@@ -1488,4 +1645,5 @@ if (!gotLock) {
 
   app.on('activate', () => createWindow());
   app.on('before-quit', () => { caret.stop(); unregisterNavKeys(); stopHook(); monitor.flush(); if (cloud) cloud.cancelGoogleSignIn(); });
+  app.on('will-quit', () => { try { globalShortcut.unregisterAll(); } catch (_) {} });
 }

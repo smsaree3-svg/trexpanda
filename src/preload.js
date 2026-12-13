@@ -12,6 +12,8 @@ contextBridge.exposeInMainWorld('api', {
   publishLibrary: (folder) => ipcRenderer.invoke('publish-library', folder),
   chooseFolder: () => ipcRenderer.invoke('choose-folder'),
   onState: (cb) => ipcRenderer.on('state', (_e, state) => cb(state)),
+  // "Create snippet from selection": text to fill into a new snippet.
+  onPrefillSnippet: (cb) => ipcRenderer.on('prefill-snippet', (_e, p) => cb(p)),
   checkUpdates: () => ipcRenderer.invoke('check-updates'),
   installUpdate: () => ipcRenderer.invoke('install-update'),
   onMenu: (cb) => ipcRenderer.on('menu-action', (_e, action) => cb(action)),
