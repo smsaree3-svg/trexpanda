@@ -167,7 +167,11 @@ test('Settings has the FilesBolt pages, in order', () => {
 });
 
 test('email address can only be changed through support', () => {
-  assert(index.includes('To change it, <button class="linklike" id="btn-change-email" type="button">contact support</button> from this email.'));
+  assert(!index.includes('btn-change-email'), 'no change-email option at all');
+  for (const page of ['index.html', 'help.html']) {
+    const html = fs.readFileSync(path.join(__dirname, '../docs', page), 'utf8');
+    assert(html.includes('Can I change the email on my account?'), 'FAQ on ' + page);
+  }
   assert(!/updateUser\(\{\s*email/.test(fs.readFileSync(path.join(__dirname, '../src/cloud/index.js'), 'utf8')), 'the app never changes the email itself');
 });
 
@@ -305,8 +309,7 @@ test('Upgrade errors are plain words, never the raw server message', async () =>
 test('Email address row shows the email with no Change button', () => {
   assert(index.includes('id="me-email-row"'));
   const row = index.match(/<b>Email address<\/b>[\s\S]*?<\/div>/)[0];
-  assert(!/>Change/.test(row), 'no Change button');
-  assert(/contact support/.test(row));
+  assert(!/<button/.test(row), 'no button in the email row');
 });
 
 Promise.all(pending).then(() => console.log(`\naccount: ${passed} passed`));

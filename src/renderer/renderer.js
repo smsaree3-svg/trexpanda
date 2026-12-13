@@ -1859,16 +1859,6 @@ async function resendDelete() {
   dlgError('dl-error', res.ok ? 'We sent a new code.' : res.error, res.ok ? 'info' : '');
 }
 
-// -- email changes go through support ----------------------------------------
-function changeEmailViaSupport() {
-  closeSettings();
-  openSupport('report');
-  $('sup-kind').value = 'question';
-  $('sup-title').value = 'Change my account email';
-  $('sup-desc').value = 'Please change the email on my Trexpanda account to: ';
-  $('sup-desc').focus();
-}
-
 // -- usage -------------------------------------------------------------------
 function renderUsage() {
   const t = (state.usage && state.usage.totals) || {};
@@ -1993,7 +1983,6 @@ function maybeShowTour() {
   $('btn-change-password').addEventListener('click', openChangePassword);
   $('pw-save').addEventListener('click', savePassword);
   $('pw-cancel').addEventListener('click', () => closeDialog('dlg-password'));
-  $('btn-change-email').addEventListener('click', changeEmailViaSupport);
   [['ep-news', 'news'], ['ep-monthly', 'monthly'], ['ep-trial', 'trial']].forEach(([id, k]) =>
     $(id).addEventListener('change', () => saveEmailPref(k, $(id))));
   $('btn-code-verify').addEventListener('click', doVerifyCode);
