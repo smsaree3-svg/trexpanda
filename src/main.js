@@ -7,6 +7,7 @@ const os = require('os');
 const { exec } = require('child_process');
 
 const { Expander } = require('./expander');
+const { takeInstallerChoices } = require('./installer-choices');
 const { Store, mergeSnippetsForSync, combineUsage, safeFileName, genSnippetId, addsNewSnippets } = require('./store');
 const { charFor, isShortcutChord, K, CAPS_LOCK } = require('./keymap');
 const selection = require('./selection');
@@ -1578,6 +1579,15 @@ if (!gotLock) {
     registerIpc();
     buildTray();
     applyCreateHotkey();
+    // Fresh Windows install: apply the installer's options page (start with
+    // Windows, right-click menu) before anything below reads those Settings.
+    if (process.platform === 'win32' && app.isPackaged) {
+      const picked = takeInstallerChoices(process.execPath);
+      if (picked) {
+        store.setSettings(picked);
+        store.backend.set('loginDefaultApplied', true);
+      }
+    }
     applyExplorerMenu();
     registerProtocol();
     // Start with the computer by default (once for existing installs too; the

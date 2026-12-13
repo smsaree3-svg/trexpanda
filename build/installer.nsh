@@ -13,6 +13,8 @@
 ; What happened is written to %TEMP%\trexpanda-install.log.
 ; Picked up automatically by electron-builder from build/installer.nsh.
 
+!include nsDialogs.nsh
+
 !macro customCheckAppRunning
   ${if} ${isUpdated}
     ; an auto-update: the app is already quitting by itself
@@ -92,5 +94,84 @@
   ${ifNot} ${isUpdated}
     DeleteRegKey HKCU "Software\Classes\*\shell\Trexpanda"
     DeleteRegKey HKCU "Software\Classes\trexpanda"
+  ${endIf}
+!macroend
+
+; Installer pages, like FilesBolt: Welcome, install location, Additional tasks
+; (this page), installing, Finish with "Run Trexpanda" ticked. No Terms page:
+; the Terms are accepted in the app at sign-up. Tasks are all ticked by default
+; and skipped for auto-updates (the app keeps the choices already in Settings).
+; The choices go to $INSTDIR\installer-choices.txt; the app applies them to its
+; Settings the first time it starts and then deletes the file
+; (src/installer-choices.js).
+!macro customWelcomePage
+  !insertmacro MUI_PAGE_WELCOME
+!macroend
+
+!macro customPageAfterChangeDir
+  Page custom trexOptionsShow trexOptionsLeave
+
+  Function trexOptionsShow
+    ${if} ${isUpdated}
+      Abort
+    ${endIf}
+    Var /GLOBAL trexCbLogin
+    Var /GLOBAL trexCbMenu
+    Var /GLOBAL trexCbDesktop
+    !insertmacro MUI_HEADER_TEXT "Additional tasks" "Pick how Trexpanda works on this PC. You can change these later in Settings."
+    nsDialogs::Create 1018
+    Pop $0
+    ${if} $0 == error
+      Abort
+    ${endIf}
+    ${NSD_CreateCheckbox} 0 6u 100% 12u "Create a Desktop shortcut"
+    Pop $trexCbDesktop
+    ${NSD_Check} $trexCbDesktop
+    ${NSD_CreateCheckbox} 0 26u 100% 12u "Add Trexpanda to the right-click menu (create a snippet from a file in File Explorer)"
+    Pop $trexCbMenu
+    ${NSD_Check} $trexCbMenu
+    ${NSD_CreateCheckbox} 0 46u 100% 20u "Start Trexpanda in the background when Windows starts, so snippets work right away (no window opens)"
+    Pop $trexCbLogin
+    ${NSD_Check} $trexCbLogin
+    ${NSD_CreateLabel} 0 76u 100% 24u "Trexpanda needs to see what you type so it can expand your snippets. What you type stays on this PC and is never sent anywhere."
+    Pop $0
+    nsDialogs::Show
+  FunctionEnd
+
+  Function trexOptionsLeave
+    ${NSD_GetState} $trexCbLogin $1
+    ${NSD_GetState} $trexCbMenu $2
+    ${NSD_GetState} $trexCbDesktop $3
+    InitPluginsDir
+    FileOpen $0 "$PLUGINSDIR\trex-choices.txt" w
+    ${if} $1 == ${BST_CHECKED}
+      FileWrite $0 "launchAtLogin=1$\r$\n"
+    ${else}
+      FileWrite $0 "launchAtLogin=0$\r$\n"
+    ${endIf}
+    ${if} $2 == ${BST_CHECKED}
+      FileWrite $0 "explorerMenu=1$\r$\n"
+    ${else}
+      FileWrite $0 "explorerMenu=0$\r$\n"
+    ${endIf}
+    FileClose $0
+    Delete "$PLUGINSDIR\trex-no-desktop"
+    ${if} $3 != ${BST_CHECKED}
+      FileOpen $0 "$PLUGINSDIR\trex-no-desktop" w
+      FileClose $0
+    ${endIf}
+  FunctionEnd
+!macroend
+
+; After the files are in place: hand the choices to the app and honour the
+; desktop shortcut choice (electron-builder has just created the shortcut).
+!macro customInstall
+  ${ifNot} ${isUpdated}
+    ${if} ${FileExists} "$PLUGINSDIR\trex-choices.txt"
+      CopyFiles /SILENT "$PLUGINSDIR\trex-choices.txt" "$INSTDIR\installer-choices.txt"
+    ${endIf}
+    ${if} ${FileExists} "$PLUGINSDIR\trex-no-desktop"
+      Delete "$newDesktopLink"
+    ${endIf}
   ${endIf}
 !macroend
