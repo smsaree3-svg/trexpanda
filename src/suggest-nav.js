@@ -83,8 +83,42 @@ class SuggestNav {
  * of resetting the typing buffer. Shifted keys (Shift+Enter, Shift+Tab) are not
  * taken over, so they still reach the app and break the typing context as before.
  */
-function isNavKey(keycode, shiftDown) {
-  return !shiftDown && NAV_KEYCODE_SET.has(keycode);
+function isNavKey(keycode, shiftDown, registered) {
+  if (shiftDown || !NAV_KEYCODE_SET.has(keycode)) return false;
+  if (!registered) return true;
+  return registered.has(KEYCODE_ACCELERATOR[keycode]);
 }
 
-module.exports = { SuggestNav, isNavKey, NAV_KEYCODES, NAV_ACCELERATORS };
+// Which accelerator each raw key belongs to (to skip only keys we really own).
+const KEYCODE_ACCELERATOR = {
+  [NAV_KEYCODES.ArrowUp]: 'Up', [NAV_KEYCODES.ArrowDown]: 'Down',
+  [NAV_KEYCODES.Enter]: 'Enter', [NAV_KEYCODES.NumpadEnter]: 'Enter',
+  [NAV_KEYCODES.Tab]: 'Tab', [NAV_KEYCODES.Escape]: 'Escape',
+};
+
+/**
+ * Register the popup keys one by one. Up, Down and Enter are needed for keyboard
+ * picking; Tab and Escape are extras. Another program (or Windows) can hold a
+ * key as its own global shortcut, Escape most often. Before, one taken key
+ * switched keyboard picking off entirely ("Click a snippet to insert it"); now
+ * only a missing Up, Down or Enter does. Keys we don't own keep their normal
+ * meaning (Escape and Tab still close the popup through the typing hook).
+ * register(acc) returns true when the OS gave us the key; unregister(acc) frees it.
+ * Returns { active, registered: Set of accelerators }.
+ */
+function registerNavBindings(bindings, register, unregister) {
+  const required = new Set([NAV_ACCELERATORS.up, NAV_ACCELERATORS.down, 'Enter']);
+  const registered = new Set();
+  for (const [acc, fn] of bindings) {
+    let ok = false;
+    try { ok = !!register(acc, fn); } catch (_) { ok = false; }
+    if (ok) registered.add(acc);
+    else if (required.has(acc)) {
+      for (const a of registered) { try { unregister(a); } catch (_) {} }
+      return { active: false, registered: new Set(), missing: acc };
+    }
+  }
+  return { active: true, registered };
+}
+
+module.exports = { SuggestNav, isNavKey, registerNavBindings, NAV_KEYCODES, NAV_ACCELERATORS };

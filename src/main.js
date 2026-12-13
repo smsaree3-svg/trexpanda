@@ -14,7 +14,7 @@ const { charFor, isShortcutChord, K, CAPS_LOCK } = require('./keymap');
 const selection = require('./selection');
 const shellInt = require('./shell-integration');
 const inject = require('./inject');
-const { SuggestNav, isNavKey, NAV_ACCELERATORS } = require('./suggest-nav');
+const { SuggestNav, isNavKey, registerNavBindings, NAV_ACCELERATORS } = require('./suggest-nav');
 const { CaretLocator, placePopup } = require('./caret');
 const { fetchTeamLibrary, writeTeamLibrary } = require('./sync');
 const { CloudService } = require('./cloud');
@@ -38,6 +38,7 @@ const caret = new CaretLocator(); // where the text cursor is (Windows)
 let suggestAnchor = null; // caret rect (DIPs) the open popup is anchored to
 let suggestSeq = 0;       // bumps on every show/hide so a stale caret lookup is dropped
 let navKeysActive = false; // Up/Down/Enter/Tab/Esc are routed to the popup
+let navKeysRegistered = new Set(); // the popup keys we actually own right now
 let fillWin = null;    // fill-in fields prompt (modal-ish, focusable)
 let fillResolve = null; // resolver for the in-flight fill prompt, if any
 let cloud = null;
@@ -330,7 +331,7 @@ async function onKeyDown(e) {
   // While the popup is open, Up/Down/Enter/Tab/Esc belong to it: the global
   // shortcuts registered in registerNavKeys() handle them (and stop them from
   // reaching the app). Don't treat them as a context break here.
-  if (navKeysActive && isNavKey(e.keycode, shiftDown)) return;
+  if (navKeysActive && isNavKey(e.keycode, shiftDown, navKeysRegistered)) return;
 
   // Keys that break/adjust the typing context.
   if (e.keycode === K.Backspace) { expander.onBackspace(); refreshSuggestions(settings); return; }
@@ -773,31 +774,25 @@ function registerNavKeys() {
   const bindings = [
     [NAV_ACCELERATORS.up, () => { suggestNav.move(-1); sendActive(); }],
     [NAV_ACCELERATORS.down, () => { suggestNav.move(1); sendActive(); }],
-    [NAV_ACCELERATORS.close, () => { expander.reset(); hideSuggest(); }],
     ...NAV_ACCELERATORS.pick.map((acc) => [acc, () => {
       const it = suggestNav.current();
       if (it) insertSuggestion(it.trigger); else hideSuggest();
     }]),
+    [NAV_ACCELERATORS.close, () => { expander.reset(); hideSuggest(); }],
   ];
-  const done = [];
-  try {
-    for (const [acc, fn] of bindings) {
-      if (!globalShortcut.register(acc, fn)) throw new Error('Could not register ' + acc);
-      done.push(acc);
-    }
-    navKeysActive = true;
-  } catch (err) {
-    for (const acc of done) { try { globalShortcut.unregister(acc); } catch (_) {} }
-    navKeysActive = false;
-    console.warn('Suggestion keyboard navigation unavailable:', err && err.message);
-  }
+  const r = registerNavBindings(bindings,
+    (acc, fn) => globalShortcut.register(acc, fn),
+    (acc) => globalShortcut.unregister(acc));
+  navKeysActive = r.active;
+  navKeysRegistered = r.registered;
+  if (!r.active) console.warn('Suggestion keyboard navigation unavailable: could not register', r.missing);
 }
 
 function unregisterNavKeys() {
   if (!navKeysActive) return;
   navKeysActive = false;
-  const accs = [NAV_ACCELERATORS.up, NAV_ACCELERATORS.down, NAV_ACCELERATORS.close, ...NAV_ACCELERATORS.pick];
-  for (const acc of accs) { try { globalShortcut.unregister(acc); } catch (_) {} }
+  for (const acc of navKeysRegistered) { try { globalShortcut.unregister(acc); } catch (_) {} }
+  navKeysRegistered = new Set();
 }
 
 /** Only pop up for a token that begins a trigger and reads like one. */
@@ -1181,6 +1176,7 @@ async function checkForUpdatesNow() {
   try { ({ autoUpdater } = require('electron-updater')); } catch (_) {
     return { status: 'unavailable', current, message: 'Updating is not available in this copy. Download the latest version from trexpanda.com.' };
   }
+  autoUpdater.allowPrerelease = false; // see applyAutoUpdateSetting
   try {
     updateCheckInFlight = updateCheckInFlight || autoUpdater.checkForUpdates();
     const r = await updateCheckInFlight;
@@ -1216,6 +1212,10 @@ function applyAutoUpdateSetting() {
     const o = autoUpdate.updaterOptions(autoUpdate.autoUpdateEnabled(store.getSettings()), autoUpdate.canInstallSilently(process.execPath));
     autoUpdater.autoDownload = o.autoDownload;
     autoUpdater.autoInstallOnAppQuit = o.autoInstallOnAppQuit;
+    // Test builds are versioned 0.3.27-test.N. electron-updater then looks for a
+    // "test" channel that releases never have, and every check failed ("Could
+    // not check for updates"). Always follow the normal release channel.
+    autoUpdater.allowPrerelease = false;
   } catch (_) {}
 }
 
