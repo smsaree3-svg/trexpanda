@@ -52,7 +52,7 @@ const path = require('path');
   // The deployed single file carries exactly these rules.
   const { build } = require('../scripts/inline-admin-rules.js');
   const file = path.join(__dirname, '../supabase/functions/admin-actions/index.ts');
-  const idx = fs.readFileSync(file, 'utf8');
+  const idx = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n'); // Windows checkouts use CRLF
   assert.strictEqual(build(idx), idx, 'admin-actions/index.ts is out of date: run node scripts/inline-admin-rules.js');
   assert(!/from '\.\.\/_shared|from '\.\/rules/.test(idx), 'admin-actions must stay one file');
   console.log('  ok  the deployed function uses exactly the tested rules');

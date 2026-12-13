@@ -100,7 +100,7 @@ t('installer removes the menu and link handler on uninstall, not on update', () 
   assert(/customUnInstall/.test(nsh) && /isUpdated/.test(nsh));
   assert(nsh.includes('Software\\Classes\\*\\shell\\Trexpanda') && nsh.includes('Software\\Classes\\trexpanda'));
   const pkg = require('../package.json');
-  assert.strictEqual(pkg.build.nsis.include, 'build/installer.nsh');
+  assert(!pkg.build.nsis.include, 'electron-builder picks up build/installer.nsh by itself');
   assert.deepStrictEqual(pkg.build.protocols[0].schemes, ['trexpanda']);
 });
 

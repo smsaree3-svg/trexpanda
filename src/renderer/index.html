@@ -7,67 +7,101 @@
 <style>
   /* ============================================================
      Trexpanda — design system
-     Dark-first, calm and precise. Tokens drive every component so
+     Light and dark, calm and precise. Tokens drive every component so
      the whole app reads as one product. State classes that
      renderer.js rewrites (.pill/.pill.ok/.pill.bad, .banner,
      .bulkbar, .view.active, .tab.active) keep their exact names.
      ============================================================ */
+  @font-face { font-family: "Inter"; font-style: normal; font-display: swap; font-weight: 100 900;
+    src: url("fonts/inter-latin-wght-normal.woff2") format("woff2-variations");
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+  @font-face { font-family: "Inter"; font-style: normal; font-display: swap; font-weight: 100 900;
+    src: url("fonts/inter-latin-ext-wght-normal.woff2") format("woff2-variations");
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+
+  /* Light palette (default). Calm neutrals and ONE accent colour; the brand
+     colours stay in the logo. Dark palette below follows the OS or the
+     Settings → Appearance choice (main.js sets nativeTheme.themeSource). */
   :root {
+    color-scheme: light;
     /* surfaces */
-    --bg:        #0a0e16;
-    --bg-grad:   radial-gradient(1200px 600px at 18% -8%, #141d31 0%, rgba(20,29,49,0) 60%),
-                 radial-gradient(900px 500px at 100% 0%, #10243a 0%, rgba(16,36,58,0) 55%),
-                 #0a0e16;
-    --panel:     #111726;
-    --panel-2:   #171f30;
-    --panel-3:   #1e273b;
-    --line:      #27314a;
-    --line-soft: rgba(255,255,255,.065);
+    --bg:        #FFFFFF;
+    --bg-grad:   #FFFFFF;
+    --sidebar-bg:#F5F5F7;
+    --panel:     #FFFFFF;
+    --panel-2:   #F5F5F7;   /* hover / subtle fill */
+    --panel-3:   #EDEDF0;   /* secondary buttons */
+    --btn-hover: #E3E3E8;
+    --field:     #FFFFFF;
+    --field-line:#D2D2D7;
+    --line:      #E5E5EA;
+    --line-soft: #EFEFF2;
     /* text */
-    --text:      #eaeefb;
-    --text-2:    #b4bdd1;
-    --muted:     #7c889f;
-    --faint:     #5c677d;
-    /* brand + semantic */
-    --accent:     #5b8cff;
-    --accent-2:   #7aa2ff;
-    --accent-ink: #ffffff;
-    --accent-weak:#1b2744;
-    --accent-line:#324778;
-    --teal:      #34d6a4;
-    --teal-weak: #10261f;
-    --teal-line: #1f5a46;
-    --danger:    #ff6b6b;
-    --danger-weak:#2a1620;
-    --danger-line:#5f2b3a;
-    --warn:      #ffcf7a;
-    --warn-weak: #271f12;
-    --warn-line: #5a4a24;
-    /* shape */
-    --r-sm: 8px; --r-md: 11px; --r-lg: 14px; --r-xl: 20px; --r-pill: 999px;
+    --text:      #1D1D1F;
+    --text-2:    #3A3A3C;
+    --muted:     #6E6E73;
+    --faint:     #8E8E93;
+    /* accent + semantic */
+    --accent:     #007AFF;
+    --accent-2:   #007AFF;
+    --accent-hover:#0066D6;
+    --accent-ink: #FFFFFF;
+    --accent-weak:#E8F1FF;
+    --accent-line:#B9D6FF;
+    --teal:      #248A3D;   /* success */
+    --teal-weak: #EAF6ED;
+    --teal-line: #BFE3C8;
+    --danger:    #D70015;
+    --danger-ink:#9B0010;
+    --danger-weak:#FDEDED;
+    --danger-line:#F4C3C3;
+    --warn:      #8A5300;
+    --warn-weak: #FFF5E1;
+    --warn-line: #F0D49A;
+    --scrim:     rgba(0,0,0,.28);
+    --scroll:    #C7C7CC;
+    /* shape (FilesBolt scale) */
+    --r-sm: 8px; --r-md: 10px; --r-lg: 12px; --r-xl: 14px; --r-pill: 999px;
     /* elevation */
-    --sh-sm: 0 1px 2px rgba(0,0,0,.35);
-    --sh-md: 0 6px 20px -6px rgba(0,0,0,.5), 0 2px 6px rgba(0,0,0,.3);
-    --sh-lg: 0 24px 60px -12px rgba(0,0,0,.65), 0 8px 24px rgba(0,0,0,.4);
-    --focus: 0 0 0 3px rgba(91,140,255,.35);
+    --sh-sm: 0 1px 2px rgba(0,0,0,.05);
+    --sh-md: 0 4px 14px rgba(0,0,0,.08);
+    --sh-lg: 0 20px 50px rgba(0,0,0,.18), 0 4px 12px rgba(0,0,0,.08);
+    --focus: 0 0 0 3px rgba(0,122,255,.28);
     /* layout */
-    --sidebar: 252px;
-    --maxw: 1120px;
+    --sidebar: 240px;
+    --maxw: 1080px;
     --ease: cubic-bezier(.4,0,.2,1);
-    /* spacing scale */
     --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:20px; --s6:24px; --s7:32px; --s8:40px;
     font-synthesis: none;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --bg: #1E1E1E; --bg-grad: #1E1E1E; --sidebar-bg: #252527;
+      --panel: #262628; --panel-2: #2C2C2E; --panel-3: #3A3A3C; --btn-hover: #48484A;
+      --field: #1C1C1E; --field-line: #48484A; --line: #38383A; --line-soft: #303032;
+      --text: #F5F5F7; --text-2: #D1D1D6; --muted: #98989D; --faint: #6E6E73;
+      --accent: #0A84FF; --accent-2: #4BA3FF; --accent-hover: #3395FF; --accent-weak: #0B2F55; --accent-line: #1A4A80;
+      --teal: #30D158; --teal-weak: #0F2A17; --teal-line: #1E4D2B;
+      --danger: #FF453A; --danger-ink: #FF8A80; --danger-weak: #3A1614; --danger-line: #6B2723;
+      --warn: #FFD60A; --warn-weak: #2E2410; --warn-line: #5A4A24;
+      --scrim: rgba(0,0,0,.5); --scroll: #48484A;
+      --sh-sm: 0 1px 2px rgba(0,0,0,.3);
+      --sh-md: 0 6px 18px rgba(0,0,0,.4);
+      --sh-lg: 0 24px 60px rgba(0,0,0,.55), 0 6px 18px rgba(0,0,0,.35);
+      --focus: 0 0 0 3px rgba(10,132,255,.4);
+    }
+  }
   * { box-sizing: border-box; }
-  ::selection { background: rgba(91,140,255,.32); }
+  ::selection { background: var(--accent-weak); }
   html, body { height: 100%; }
   body {
     margin: 0;
-    font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", Roboto, Arial, sans-serif;
     background: var(--bg-grad); background-attachment: fixed;
-    color: var(--text); font-size: 14px; line-height: 1.5;
+    color: var(--text); font-size: 13.5px; line-height: 1.5;
     letter-spacing: -0.006em;
   }
   h1,h2,h3,h4 { letter-spacing: -0.02em; }
@@ -77,10 +111,10 @@
   .num, td.num, .n, .stat .n, table tbody td { font-variant-numeric: tabular-nums; }
 
   /* custom scrollbars */
-  * { scrollbar-width: thin; scrollbar-color: #2a3550 transparent; }
-  *::-webkit-scrollbar { width: 10px; height: 10px; }
-  *::-webkit-scrollbar-thumb { background: #2a3550; border-radius: 999px; border: 2px solid transparent; background-clip: padding-box; }
-  *::-webkit-scrollbar-thumb:hover { background: #38466a; background-clip: padding-box; }
+  * { scrollbar-width: thin; scrollbar-color: var(--scroll) transparent; }
+  *::-webkit-scrollbar { width: 8px; height: 8px; }
+  *::-webkit-scrollbar-thumb { background: var(--scroll); border-radius: 999px; border: 2px solid transparent; background-clip: padding-box; }
+  *::-webkit-scrollbar-thumb:hover { background: var(--faint); background-clip: padding-box; }
 
   /* ---------------- app shell ---------------- */
   .app { display: grid; grid-template-columns: var(--sidebar) 1fr; height: 100vh; }
@@ -89,41 +123,34 @@
 
   .sidebar {
     grid-row: 1; display: flex; flex-direction: column; min-height: 0;
-    background: linear-gradient(180deg, #0e1420 0%, #0b101b 100%);
+    background: var(--sidebar-bg);
     border-right: 1px solid var(--line); padding: 18px 14px 14px;
     overflow: auto;
   }
   .brand { display: flex; align-items: center; gap: 11px; padding: 4px 8px 4px; }
   .brand .mark { width: 36px; height: 36px; border-radius: 10px; background: #fff;
-    padding: 3px; object-fit: contain; box-shadow: 0 2px 8px rgba(0,0,0,.4), inset 0 0 0 1px rgba(255,255,255,.15); }
+    padding: 3px; object-fit: contain; box-shadow: var(--sh-sm), inset 0 0 0 1px var(--line); }
   .brand .name { display: flex; flex-direction: column; line-height: 1.12; }
-  .brand .wordmark { font-size: 18px; font-weight: 750; letter-spacing: -0.01em;
-    background: linear-gradient(92deg, #eaf0ff 0%, #8fb2ff 48%, #5b8cff 100%);
-    -webkit-background-clip: text; background-clip: text; color: transparent; }
-  .brand .tagline { font-size: 9.5px; letter-spacing: .16em; text-transform: uppercase; color: var(--faint); margin-top: 2px; }
+  .brand .wordmark { font-size: 17px; font-weight: 700; letter-spacing: -0.01em; color: var(--text); }
+  .brand .tagline { font-size: 11px; color: var(--muted); margin-top: 1px; }
 
   .nav { display: flex; flex-direction: column; gap: 2px; margin-top: 18px; }
   .nav .tab {
-    display: flex; align-items: center; gap: 11px; padding: 9px 11px; cursor: pointer;
-    color: var(--text-2); border-radius: var(--r-md); font-weight: 500; font-size: 13.5px;
+    display: flex; align-items: center; gap: 11px; padding: 8px 10px; cursor: pointer;
+    color: var(--text-2); border-radius: var(--r-sm); font-weight: 500; font-size: 13.5px;
     border: 1px solid transparent; position: relative; transition: background .14s var(--ease), color .14s var(--ease);
     user-select: none;
   }
   .nav .tab svg { width: 18px; height: 18px; flex: none; opacity: .85; }
-  .nav .tab:hover { background: var(--panel-2); color: var(--text); }
-  .nav .tab.active { background: linear-gradient(180deg, var(--panel-3), var(--panel-2)); color: var(--text);
-    border-color: var(--line); box-shadow: var(--sh-sm); }
-  .nav .tab.active::before { content: ""; position: absolute; left: -14px; top: 50%; transform: translateY(-50%);
-    width: 3px; height: 20px; border-radius: 0 3px 3px 0; background: linear-gradient(var(--accent), var(--accent-2)); }
-  .nav .tab.active svg { opacity: 1; color: var(--accent-2); }
+  .nav .tab:hover { background: var(--panel-3); color: var(--text); }
+  .nav .tab.active { background: var(--accent-weak); color: var(--accent); font-weight: 600; }
+  .nav .tab.active svg { opacity: 1; color: var(--accent); }
 
   .sb-spacer { flex: 1 1 auto; min-height: 16px; }
   .sb-section { margin-top: 16px; }
   .sb-label { font-size: 10px; letter-spacing: .13em; text-transform: uppercase; color: var(--faint);
     padding: 0 8px; margin-bottom: 8px; font-weight: 600; }
-  .status-grid { display: flex; flex-direction: column; gap: 6px; }
   .sb-foot { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line-soft); display: flex; flex-direction: column; gap: 10px; }
-  .sb-foot #pill-account { align-self: flex-start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .poweredby { font-size: 11px; color: var(--faint); padding: 0 4px; }
   .poweredby b { color: var(--text-2); font-weight: 600; }
 
@@ -143,9 +170,11 @@
   /* banners */
   #engine-banner:empty, #plan-banner:empty { display: none; }
   .banner { padding: 12px 15px; border-radius: var(--r-md); margin-bottom: 18px; font-size: 13px;
-    background: var(--danger-weak); border: 1px solid var(--danger-line); color: #ffc4c4;
+    background: var(--danger-weak); border: 1px solid var(--danger-line); color: var(--danger-ink);
     display: flex; flex-direction: column; gap: 4px; box-shadow: var(--sh-sm); }
   .banner.warn { background: var(--warn-weak); border-color: var(--warn-line); color: var(--warn); }
+  .banner.info { background: var(--accent-weak); border-color: var(--accent-line); color: var(--text); }
+  .banner.info a { color: var(--accent); }
   .banner a { color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
   .banner .btn.small, .banner button { margin-top: 6px; align-self: flex-start; }
 
@@ -157,37 +186,36 @@
   .pill:empty { display: none !important; }
   .pill.ok { color: var(--teal); background: var(--teal-weak); border-color: var(--teal-line); }
   .pill.bad { color: var(--danger); background: var(--danger-weak); border-color: var(--danger-line); }
-  #pill-plan { color: var(--accent-2); background: var(--accent-weak); border-color: var(--accent-line); }
+  .pill.warn { color: var(--warn); background: var(--warn-weak); border-color: var(--warn-line); }
 
   /* buttons */
   button, .btn { font: inherit; font-size: 13px; font-weight: 550; cursor: pointer;
-    border: 1px solid var(--line); background: var(--panel-2); color: var(--text);
+    border: 1px solid transparent; background: var(--panel-3); color: var(--text);
     padding: 8px 14px; border-radius: var(--r-sm); line-height: 1.2;
     transition: background .13s var(--ease), border-color .13s var(--ease), transform .08s var(--ease), box-shadow .13s var(--ease);
     display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
-  button:hover, .btn:hover { background: var(--panel-3); border-color: #36425f; }
+  button:hover, .btn:hover { background: var(--btn-hover); }
   button:active, .btn:active { transform: translateY(1px); }
   button:focus-visible, .btn:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, .tab:focus-visible, [contenteditable]:focus-visible {
     outline: none; box-shadow: var(--focus); border-color: var(--accent); }
-  button.primary, .btn.primary { background: linear-gradient(180deg, #6b97ff, var(--accent)); border-color: #4f7df0;
-    color: var(--accent-ink); box-shadow: 0 1px 0 rgba(255,255,255,.18) inset, var(--sh-sm); }
-  button.primary:hover, .btn.primary:hover { background: linear-gradient(180deg, #7aa2ff, #5281f5); border-color: #5281f5; }
+  button.primary, .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  button.primary:hover, .btn.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
   button.danger, .btn.danger { color: var(--danger); }
   button.danger:hover, .btn.danger:hover { background: var(--danger-weak); border-color: var(--danger-line); }
   button.ghost, .btn.ghost { background: transparent; border-color: transparent; color: var(--text-2); }
-  button.ghost:hover, .btn.ghost:hover { background: var(--panel-2); color: var(--text); border-color: var(--line); }
+  button.ghost:hover, .btn.ghost:hover { background: var(--panel-3); color: var(--text); }
   button.ghost.danger { color: var(--danger); }
   .btn.small, button.small { padding: 5px 10px; font-size: 12px; border-radius: 7px; }
   button:disabled, .btn:disabled { opacity: .55; cursor: default; transform: none; }
 
   /* inputs */
   input[type=text], input[type=number], input[type=password], textarea, select {
-    width: 100%; background: #0c121e; border: 1px solid var(--line); color: var(--text);
+    width: 100%; background: var(--field); border: 1px solid var(--field-line); color: var(--text);
     padding: 9px 12px; border-radius: var(--r-sm); font: inherit; font-size: 13.5px;
     transition: border-color .13s var(--ease), box-shadow .13s var(--ease), background .13s var(--ease); }
   input::placeholder, textarea::placeholder { color: var(--faint); }
-  input:hover, textarea:hover, select:hover { border-color: #313c58; }
-  input:focus, textarea:focus, select:focus { outline: none; border-color: var(--accent); box-shadow: var(--focus); background: #0a0f19; }
+  input:hover, textarea:hover, select:hover { border-color: var(--faint); }
+  input:focus, textarea:focus, select:focus { outline: none; border-color: var(--accent); box-shadow: var(--focus); }
   select { appearance: none; -webkit-appearance: none; background-image:
       linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
     background-position: calc(100% - 17px) 54%, calc(100% - 12px) 54%; background-size: 5px 5px, 5px 5px; background-repeat: no-repeat; padding-right: 30px; }
@@ -201,15 +229,19 @@
   .toolbar input[type=text], .toolbar select { width: auto; }
 
   /* KPI stat tiles */
-  .savings { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 22px; }
-  .savings .stat { background: linear-gradient(180deg, var(--panel), var(--panel-2)); border: 1px solid var(--line);
-    border-radius: var(--r-lg); padding: 16px 18px; position: relative; overflow: hidden; box-shadow: var(--sh-sm); }
-  .savings .stat::after { content: ""; position: absolute; inset: 0 0 auto 0; height: 2px;
-    background: linear-gradient(90deg, transparent, rgba(91,140,255,.4), transparent); opacity: .6; }
-  .savings .stat .n { font-size: 26px; font-weight: 750; color: var(--text); letter-spacing: -0.02em; line-height: 1.1; }
-  .savings .stat .n.hl { background: linear-gradient(92deg, #baf4df, var(--teal)); -webkit-background-clip: text; background-clip: text; color: transparent; }
-  .savings .stat .l { font-size: 11.5px; color: var(--muted); margin-top: 6px; line-height: 1.35; }
-  .savings .stat input { width: 62px; margin: 0; padding: 2px 8px; font-size: 20px; font-weight: 750; display: inline-block; }
+  /* One quiet strip, not four loud tiles. */
+  .savings { display: grid; grid-template-columns: repeat(4, 1fr); margin-bottom: 18px;
+    background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--r-lg); }
+  .savings-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+  .savings-title { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+  .savings-head select { width: auto; margin: 0; padding: 5px 30px 5px 10px; font-size: 12.5px; }
+  .savings-note { font-size: 11.5px; color: var(--muted); margin: -10px 0 14px; }
+  .savings .stat { padding: 12px 16px; border-left: 1px solid var(--line); }
+  .savings .stat:first-child { border-left: none; }
+  .savings .stat .n { font-size: 18px; font-weight: 650; color: var(--text); letter-spacing: -0.01em; line-height: 1.2; }
+  .savings .stat .n.hl { color: var(--teal); }
+  .savings .stat .l { font-size: 11.5px; color: var(--muted); margin-top: 2px; line-height: 1.35; }
+  .savings .stat input { width: 54px; margin: 0; padding: 1px 6px; font-size: 16px; font-weight: 650; display: inline-block; }
 
   /* bulk bar */
   .bulkbar { display: none; gap: 12px; align-items: center; margin: -4px 0 14px; padding: 10px 14px;
@@ -219,15 +251,18 @@
   /* tables */
   .table-wrap { border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; background: var(--panel); box-shadow: var(--sh-sm); }
   table { width: 100%; border-collapse: collapse; }
-  thead th { position: sticky; top: 0; z-index: 1; background: #0f1524; }
+  thead th { position: sticky; top: 0; z-index: 1; background: var(--panel); }
   th, td { text-align: left; padding: 12px 16px; border-bottom: 1px solid var(--line-soft); }
   th { color: var(--muted); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
   tbody tr { transition: background .1s var(--ease); }
   tbody tr:hover { background: var(--panel-2); }
   tbody tr:last-child td { border-bottom: none; }
-  td code { background: var(--accent-weak); padding: 3px 9px; border-radius: 6px; color: var(--accent-2);
-    font-size: 12.5px; border: 1px solid var(--accent-line); }
-  .repl { color: var(--text-2); max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  td code { background: var(--panel-3); padding: 2px 8px; border-radius: 6px; color: var(--text);
+    font-size: 12.5px; font-weight: 550; }
+  .repl { color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* "Expands to" takes whatever room is left and is cut with "…", so the
+     other columns (Uses, actions) always fit the window. */
+  td.repl { width: 100%; max-width: 0; }
   .repl .pill { padding: 2px 8px; font-size: 10px; }
   .row-actions { text-align: right; white-space: nowrap; }
   .row-actions button { margin-left: 6px; padding: 6px 11px; font-size: 12.5px; }
@@ -235,10 +270,10 @@
   td.num, th.num { text-align: right; white-space: nowrap; color: var(--text-2); }
   td.when { white-space: nowrap; color: var(--muted); font-size: 12.5px; }
   .empty { color: var(--muted); padding: 48px 30px; text-align: center; font-size: 13.5px; }
-  .table-wrap + .empty, .view > .empty { border: 1px dashed var(--line); border-radius: var(--r-lg); margin-top: 0; background: rgba(255,255,255,.012); }
+  .table-wrap + .empty, .view > .empty { border: 1.5px dashed var(--field-line); border-radius: 18px; margin-top: 0; background: var(--panel-2); }
 
   /* cards */
-  .card { background: linear-gradient(180deg, var(--panel), #0f1522); border: 1px solid var(--line);
+  .card { background: var(--panel); border: 1px solid var(--line);
     border-radius: var(--r-lg); padding: 20px 22px; margin-bottom: 16px; box-shadow: var(--sh-sm); }
   .card h3 { margin: 0 0 4px; font-size: 15.5px; font-weight: 650; }
   .card p.sub { margin: 0 0 16px; color: var(--muted); font-size: 13px; line-height: 1.5; }
@@ -259,14 +294,14 @@
   .list-row { display: flex; align-items: center; gap: 13px; padding: 12px 14px;
     border: 1px solid var(--line); border-radius: var(--r-md); margin-bottom: 9px; background: var(--panel-2);
     transition: border-color .13s var(--ease); }
-  .list-row:hover { border-color: #36425f; }
+  .list-row:hover { border-color: var(--field-line); }
   .list-row .who { display: flex; flex-direction: column; line-height: 1.3; min-width: 0; }
   .list-row .who strong { font-weight: 600; }
   .list-row .who .uname { color: var(--muted); font-size: 12px; }
   .list-row .grow { flex: 1; }
   .list-row .actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
   .avatar { width: 36px; height: 36px; border-radius: 50%; flex: none;
-    background: linear-gradient(135deg, var(--accent), var(--teal)); color: #06121a;
+    background: var(--accent); color: var(--accent-ink);
     display: flex; align-items: center; justify-content: center; font-weight: 750; font-size: 14px; box-shadow: var(--sh-sm); }
   .inline-form { display: flex; gap: 9px; align-items: center; }
   .inline-form input { flex: 1; }
@@ -280,7 +315,7 @@
     border: 1px solid var(--line); border-radius: var(--r-md); }
   .authtabs .authtab { padding: 7px 16px; border-radius: 8px; cursor: pointer; color: var(--muted);
     font-size: 13px; font-weight: 550; border: 1px solid transparent; transition: all .13s var(--ease); }
-  .authtabs .authtab.active { color: var(--accent-ink); background: linear-gradient(180deg, #6b97ff, var(--accent)); border-color: #4f7df0; box-shadow: var(--sh-sm); }
+  .authtabs .authtab.active { color: var(--text); background: var(--panel); border-color: var(--line); box-shadow: var(--sh-sm); }
   .btn-google { width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px;
     background: #fff; color: #1f2430; border: 1px solid #dcdfe6; font-weight: 600; padding: 11px 14px; }
   .btn-google:hover { border-color: #b9c0cc; background: #f6f8fb; }
@@ -290,10 +325,10 @@
   .or-divider::before, .or-divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
 
   /* modal */
-  .modal-bg { position: fixed; inset: 0; background: rgba(5,8,14,.62); backdrop-filter: blur(6px) saturate(1.1);
-    -webkit-backdrop-filter: blur(6px) saturate(1.1); display: none; align-items: center; justify-content: center; z-index: 50; padding: 20px; }
+  .modal-bg { position: fixed; inset: 0; background: var(--scrim); backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px); display: none; align-items: center; justify-content: center; z-index: 50; padding: 20px; }
   .modal-bg.show { display: flex; animation: fadeIn .16s var(--ease); }
-  .modal { background: linear-gradient(180deg, var(--panel), #0e1420); border: 1px solid var(--line);
+  .modal { background: var(--panel); border: 1px solid var(--line);
     border-radius: var(--r-xl); width: 600px; max-width: 94vw; max-height: 92vh; overflow: auto;
     padding: 24px 26px; box-shadow: var(--sh-lg); animation: modalIn .2s var(--ease); }
   .modal h3 { margin: 0 0 16px; font-size: 18px; font-weight: 700; }
@@ -304,8 +339,8 @@
   /* rich-text editor */
   .rt-toolbar { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 7px; }
   .rt-toolbar button { padding: 5px 11px; font-size: 12.5px; }
-  .rt-editor { min-height: 128px; max-height: 260px; overflow: auto; background: #0c121e;
-    border: 1px solid var(--line); color: var(--text); padding: 11px 13px; border-radius: var(--r-sm);
+  .rt-editor { min-height: 128px; max-height: 260px; overflow: auto; background: var(--field);
+    border: 1px solid var(--field-line); color: var(--text); padding: 11px 13px; border-radius: var(--r-sm);
     font: inherit; line-height: 1.6; transition: border-color .13s var(--ease), box-shadow .13s var(--ease); }
   .rt-editor:focus { outline: none; border-color: var(--accent); box-shadow: var(--focus); }
   .rt-editor:empty:before { content: attr(data-placeholder); color: var(--faint); }
@@ -315,6 +350,110 @@
 
   footer.app-footer { display: none; }
 
+  /* ---------------- sidebar status + account ---------------- */
+  .sb-status { display: flex; align-items: center; gap: 9px; padding: 9px 10px; margin-top: 12px;
+    border-radius: var(--r-md); background: var(--panel); border: 1px solid var(--line); font-size: 13px; font-weight: 550; }
+  .sb-status .grow { flex: 1; min-width: 0; }
+  .sb-status .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--teal); flex: none; }
+  .sb-status.off .dot { background: var(--faint); }
+  .sb-status.off { color: var(--muted); }
+  .sb-status.bad .dot { background: var(--danger); }
+  .sb-status.bad { color: var(--danger); }
+  .toggle { position: relative; display: inline-block; width: 34px; height: 20px; margin: 0; flex: none; cursor: pointer; }
+  .toggle input { position: absolute; opacity: 0; width: 0; height: 0; }
+  .toggle span { position: absolute; inset: 0; border-radius: 999px; background: var(--field-line); transition: background .15s var(--ease); }
+  .toggle span::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
+    background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .15s var(--ease); }
+  .toggle input:checked + span { background: var(--teal); }
+  .toggle input:checked + span::after { transform: translateX(14px); }
+  .toggle input:focus-visible + span { box-shadow: var(--focus); }
+  .acct-chip { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px; background: transparent;
+    border: none; border-radius: var(--r-md); text-align: left; justify-content: flex-start; }
+  .acct-chip:hover { background: var(--panel-3); }
+  .acct-avatar { width: 30px; height: 30px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center;
+    background: var(--accent); color: var(--accent-ink); font-weight: 650; font-size: 13px; }
+  .acct-chip.out .acct-avatar { background: var(--panel-3); color: var(--muted); }
+  .acct-who { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+  .acct-name { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
+  .plan-badge { font-size: 11px; color: var(--muted); }
+  .plan-badge.ok { color: var(--teal); }
+  .plan-badge.bad { color: var(--danger); }
+  .plan-badge.warn { color: var(--warn); }
+  .plan-badge.info { color: var(--accent); }
+  .sb-foot #btn-upgrade-top { align-self: stretch; }
+
+  /* ---------------- page header ---------------- */
+  .head-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  .head-title { display: flex; align-items: baseline; gap: 10px; }
+  .head-count { color: var(--muted); font-size: 13px; }
+  .head-actions { display: flex; align-items: center; gap: 8px; }
+  .head-actions select { width: auto; padding-top: 7px; padding-bottom: 7px; }
+  .search-wrap { position: relative; }
+  .search-wrap svg { position: absolute; left: 10px; top: 50%; width: 14px; height: 14px; transform: translateY(-50%); color: var(--faint); pointer-events: none; }
+  .search-wrap input { width: 200px; padding: 7px 10px 7px 30px; }
+  .icon-btn { width: 34px; height: 34px; padding: 0; background: transparent; border-color: transparent; color: var(--muted); }
+  .icon-btn:hover { background: var(--panel-3); color: var(--text); }
+  .icon-btn svg { width: 18px; height: 18px; }
+  .menu-wrap { position: relative; display: inline-block; }
+  .menu { display: none; position: absolute; right: 0; top: calc(100% + 6px); z-index: 60; min-width: 230px; padding: 5px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--sh-md); }
+  .menu.open { display: block; animation: fadeIn .12s var(--ease); }
+  .rt-toolbar .menu { right: 0; left: auto; min-width: 300px; }
+  .menu button { display: flex; width: 100%; justify-content: space-between; gap: 16px; padding: 7px 10px; height: 32px;
+    background: transparent; border: none; border-radius: 7px; font-weight: 500; text-align: left; white-space: nowrap; align-items: center; }
+  .menu button:hover, .menu button:focus-visible { background: var(--accent); color: var(--accent-ink); box-shadow: none; }
+  .menu button:hover .muted, .menu button:hover .kbd { color: inherit; opacity: .85; }
+  .menu button:disabled:hover { background: transparent; color: var(--text); }
+  .menu .muted { color: var(--muted); font-size: 12px; font-family: ui-monospace, Menlo, Consolas, monospace; }
+  .menu-sep { height: 1px; background: var(--line); margin: 5px 4px; }
+  .rt-sep { width: 1px; align-self: stretch; background: var(--line); margin: 2px 4px; }
+
+  /* ---------------- snippet list ---------------- */
+  .snip-table tbody tr { cursor: pointer; }
+  .snip-table tbody tr.selected { background: var(--accent-weak); }
+  .snip-table td { padding-top: 10px; padding-bottom: 10px; }
+  .snip-table .row-actions { width: 48px; }
+  .snip-table .row-actions .icon-btn { width: 28px; height: 28px; margin: 0; opacity: 0; }
+  .snip-table tbody tr:hover .row-actions .icon-btn, .snip-table .row-actions .icon-btn:focus-visible { opacity: 1; }
+  .snip-table .row-actions .icon-btn:hover { color: var(--danger); background: var(--danger-weak); }
+  .snip-table td.chk input { opacity: .55; }
+  .snip-table tr:hover td.chk input, .snip-table td.chk input:checked { opacity: 1; }
+  .snip-name { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .tag { display: inline-block; font-size: 10.5px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0 7px; margin-left: 6px; }
+  .empty-icon { font-size: 28px; color: var(--accent); margin-bottom: 6px; }
+  .empty-title { font-size: 16px; font-weight: 650; color: var(--text); }
+  .empty-sub { margin: 6px auto 16px; max-width: 46ch; }
+  .empty-tip { margin-top: 14px; font-size: 12px; color: var(--muted); }
+  #snip-empty.search .empty-icon, #snip-empty.search #snip-empty-add, #snip-empty.search .empty-tip { display: none; }
+
+  /* ---------------- settings ---------------- */
+  .seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: var(--r-md); background: var(--panel-3); }
+  .seg button { background: transparent; border: none; padding: 6px 16px; border-radius: 7px; font-weight: 550; color: var(--muted); }
+  .seg button:hover { background: transparent; color: var(--text); }
+  .seg button.on { background: var(--panel); color: var(--text); box-shadow: var(--sh-sm); }
+
+  /* ---------------- dialogs + toast ---------------- */
+  .modal.small { width: 440px; }
+  .code-input { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 20px !important; letter-spacing: .18em; max-width: 200px; }
+  .ts-box { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .ts-steps { margin: 0 0 14px; padding-left: 20px; color: var(--text-2); line-height: 1.8; }
+  .ts-row { display: flex; gap: 20px; align-items: flex-start; flex-wrap: wrap; }
+  .ts-row img { background: #fff; padding: 8px; border-radius: var(--r-md); border: 1px solid var(--line); }
+  .ts-side { flex: 1; min-width: 220px; }
+  .ts-secret { display: inline-block; padding: 6px 10px; border-radius: var(--r-sm); background: var(--panel-3); font-size: 13px; letter-spacing: .08em; word-break: break-all; user-select: all; }
+  button.primary.danger-solid { background: var(--danger); border-color: var(--danger); color: #fff; }
+  button.primary.danger-solid:hover { filter: brightness(.92); background: var(--danger); }
+  .confirm-body { color: var(--text-2); white-space: pre-line; margin: 0; }
+  .sc-group { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 14px 0 6px; }
+  .sc-row { display: flex; justify-content: space-between; gap: 16px; padding: 6px 0; border-bottom: 1px solid var(--line-soft); font-size: 13px; }
+  .sc-row > span:last-child { color: var(--muted); white-space: nowrap; }
+  .toast { position: fixed; right: 20px; bottom: 20px; z-index: 80; max-width: 360px; padding: 11px 16px;
+    background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--sh-md);
+    font-size: 13px; opacity: 0; transform: translateY(8px); pointer-events: none; transition: opacity .18s var(--ease), transform .18s var(--ease); }
+  .toast.show { opacity: 1; transform: none; }
+  .toast.ok::before { content: "✓ "; color: var(--teal); font-weight: 700; }
+  .toast.bad { border-color: var(--danger-line); color: var(--danger); }
+
   /* ---------------- responsive ---------------- */
   @media (max-width: 960px) {
     .savings { grid-template-columns: repeat(2, 1fr); }
@@ -322,7 +461,7 @@
   @media (max-width: 820px) {
     .app { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
     .topbar { display: flex; align-items: center; gap: 12px; padding: 12px 16px;
-      background: #0d131f; border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 30; }
+      background: var(--sidebar-bg); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 30; }
     .topbar .brand .tagline { display: none; }
     .nav-burger { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px;
       border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--panel-2); cursor: pointer; }
@@ -330,7 +469,7 @@
     .sidebar { position: fixed; z-index: 40; top: 0; bottom: 0; left: 0; width: 280px; max-width: 86vw;
       transform: translateX(-102%); transition: transform .24s var(--ease); box-shadow: var(--sh-lg); }
     .nav-toggle:checked ~ .app .sidebar { transform: none; }
-    .nav-toggle:checked ~ .app .scrim { display: block; position: fixed; inset: 0; z-index: 35; background: rgba(0,0,0,.5); }
+    .nav-toggle:checked ~ .app .scrim { display: block; position: fixed; inset: 0; z-index: 35; background: var(--scrim); }
     main { padding: 20px 16px 36px; }
     .grid2 { grid-template-columns: 1fr; }
     .page-head h2 { font-size: 19px; }
@@ -339,7 +478,7 @@
   }
   @media (max-width: 520px) {
     .savings { grid-template-columns: 1fr 1fr; gap: 10px; }
-    .toolbar input[type=text]#snip-search { width: 100%; order: 5; }
+    .search-wrap input { width: 140px; }
     .row-actions button { margin-left: 4px; padding: 5px 9px; }
     th, td { padding: 10px 11px; }
   }
@@ -353,9 +492,9 @@
   .sup-text { white-space: pre-wrap; word-break: break-word; line-height: 1.5; }
   .sup-thread { display: flex; flex-direction: column; gap: 8px; }
   .sup-msg { padding: 10px 12px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--line); }
-  .sup-msg.support { border-color: #2c4a8a; }
+  .sup-msg.support { border-color: var(--accent-line); }
   .sup-msg.system { border-style: dashed; }
-  .sup-msg.internal { background: #2a271a; border-color: #6b5a2c; }
+  .sup-msg.internal { background: var(--warn-weak); border-color: var(--warn-line); }
   .sup-pre { white-space: pre-wrap; word-break: break-word; background: var(--bg); border: 1px solid var(--line);
     border-radius: 8px; padding: 10px 12px; font: 12px/1.5 ui-monospace, Menlo, monospace; max-height: 420px; overflow: auto; }
   .sup-diff .add { color: var(--teal); } .sup-diff .del { color: var(--danger); }
@@ -370,18 +509,82 @@
   .desk-row { cursor: pointer; } .desk-row:hover td { background: var(--panel-2); }
   .desk-flag { color: var(--warn); }
   .sev { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
-  .sev.high { color: var(--warn); border-color: #6b5a2c; } .sev.critical { color: var(--danger); border-color: #6b2c2c; }
-  .desk-eng.fix_ready, .desk-eng.investigated { color: var(--warn); border-color: #6b5a2c; }
-  .desk-eng.fix_failed { color: var(--danger); border-color: #6b2c2c; }
-  .desk-eng.resolved, .desk-eng.monitoring { color: var(--teal); border-color: #2c6b52; }
+  .sev.high { color: var(--warn); border-color: var(--warn-line); } .sev.critical { color: var(--danger); border-color: var(--danger-line); }
+  .desk-eng.fix_ready, .desk-eng.investigated { color: var(--warn); border-color: var(--warn-line); }
+  .desk-eng.fix_failed { color: var(--danger); border-color: var(--danger-line); }
+  .desk-eng.resolved, .desk-eng.monitoring { color: var(--teal); border-color: var(--teal-line); }
   .desk-steps { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 6px; }
   .desk-step { font-size: 11px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
-  .desk-step.on { color: var(--teal); border-color: #2c6b52; }
+  .desk-step.on { color: var(--teal); border-color: var(--teal-line); }
   .desk-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
   .desk-eng { white-space: nowrap; display: inline-block; }
   #desk-sev { width: auto; min-width: 120px; }
   #view-support-desk a, #view-support a { color: var(--accent); }
   @media (max-width: 760px) { .desk { grid-template-columns: 1fr; } .desk-buckets { position: static; } }
+
+  /* ---------------- Settings window (FilesBolt layout) ---------------- */
+  .settings-win { width: min(820px, calc(100vw - 40px)); height: min(600px, calc(100vh - 40px));
+    background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-xl); box-shadow: var(--sh-lg);
+    display: grid; grid-template-columns: 210px 1fr; overflow: hidden; }
+  .set-nav { background: var(--sidebar-bg); border-right: 1px solid var(--line); padding: 20px 12px 14px;
+    display: flex; flex-direction: column; gap: 2px; }
+  .set-nav h2 { font-size: 24px; font-weight: 700; margin: 0 0 12px 8px; }
+  .set-nav button { display: block; width: 100%; justify-content: flex-start; text-align: left; background: transparent; border: none; padding: 7px 10px; border-radius: var(--r-sm);
+    font-weight: 500; color: var(--text-2); font-size: 13.5px; }
+  .set-nav button:hover { background: var(--panel-3); }
+  .set-nav button.on { background: var(--panel-3); color: var(--text); font-weight: 650; }
+  .set-version { margin-top: auto; font-size: 12px; color: var(--muted); padding: 0 8px; }
+  .set-main { display: flex; flex-direction: column; min-height: 0; }
+  .set-scroll { flex: 1; overflow: auto; padding: 22px 26px 8px; }
+  .set-foot { display: flex; justify-content: flex-end; padding: 12px 22px 16px; }
+  .set-foot button { min-width: 84px; }
+  .set-page { display: none; }
+  .set-page.on { display: block; }
+  .sp-title { font-size: 15px; font-weight: 650; margin: 0 0 10px; }
+  .sp-sub { font-size: 14px; font-weight: 650; margin: 22px 0 8px; }
+  .set-page p.sub { color: var(--muted); font-size: 13px; margin: 0 0 14px; }
+  .sgroup { margin-bottom: 22px; }
+  .sgroup h3 { font-size: 14px; font-weight: 650; margin: 0 0 8px; }
+  .sgroup p.sub { color: var(--muted); font-size: 12.5px; margin: 0 0 8px; }
+  .srow { display: flex; align-items: center; gap: 14px; padding: 7px 0; }
+  .srow-text { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .srow-text b { font-weight: 550; display: flex; align-items: center; gap: 8px; }
+  .srow-text .hint { margin-top: 1px; }
+  .srow > button { flex: none; }
+  .acct-head { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+  .acct-head .who { display: flex; flex-direction: column; min-width: 0; }
+  .acct-head .who strong { font-size: 16px; font-weight: 700; }
+  .acct-head .who .uname { color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; }
+  .acct-head .grow, .plan-box .grow { flex: 1; }
+  .avatar.big { width: 44px; height: 44px; font-size: 18px; }
+  .plan-box { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: var(--r-md);
+    background: var(--panel-2); border: 1px solid var(--line); }
+  .plan-box .who { display: flex; flex-direction: column; }
+  .plan-box .who .uname { color: var(--muted); font-size: 12px; }
+  .us-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .us-stat { background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--r-md); padding: 14px; display: flex; flex-direction: column; }
+  .us-stat .n { font-size: 22px; font-weight: 700; }
+  .us-stat .l { font-size: 12px; color: var(--muted); }
+  .us-top-row { display: flex; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line-soft); font-size: 13px; }
+  .us-top-row .grow { flex: 1; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ref-box { background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 14px 16px; }
+  .ref-code { font-size: 26px; font-weight: 700; letter-spacing: .12em; margin: 2px 0 10px; font-variant-numeric: tabular-nums; }
+  .ref-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  button.linklike { background: transparent; border: none; padding: 4px 0; font-weight: 550; }
+  button.linklike:hover { background: transparent; text-decoration: underline; }
+  button.linklike.danger { color: var(--danger); }
+  .authwrap .sp-title { margin-bottom: 4px; }
+  #help-requests .list-row { margin-bottom: 8px; }
+  .tour { text-align: center; }
+  .tour-art { font-size: 15px; margin: 4px auto 16px; padding: 18px; border-radius: var(--r-lg); background: var(--panel-2);
+    border: 1px solid var(--line); min-height: 96px; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 8px; }
+  .tour-art .kbd { font-size: 14px; }
+  .tour p.sub { color: var(--muted); }
+  .tour-dots { display: flex; gap: 6px; justify-content: center; margin-top: 14px; }
+  .tour-dots span { width: 7px; height: 7px; border-radius: 50%; background: var(--line); }
+  .tour-dots span.on { background: var(--accent); }
+  @media (max-width: 640px) { .settings-win { grid-template-columns: 1fr; } .set-nav { flex-direction: row; flex-wrap: wrap; } .set-nav h2, .set-version { display: none; } }
+.google-wait{margin:8px 0 0;font-size:12.5px;color:var(--muted,#6b7280);text-align:center}
 </style>
 </head>
 <body>
@@ -413,7 +616,7 @@
       </div>
       <div class="tab" data-view="friends">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 11l-3 3-2-2"/></svg>
-        <span>Friends &amp; Account</span>
+        <span>Friends</span>
       </div>
       <div class="tab" data-view="settings">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
@@ -435,17 +638,23 @@
 
     <div class="sb-spacer"></div>
 
-    <div class="sb-section">
-      <div class="sb-label">System status</div>
-      <div class="status-grid">
-        <span id="pill-expansion" class="pill">expansion</span>
-        <span id="pill-hook" class="pill">hook</span>
-        <span id="pill-inject" class="pill">inject</span>
-      </div>
+    <!-- One plain-words status line. Details only appear (as a banner) when
+         something actually needs the user's attention. -->
+    <div class="sb-status" id="sb-status" title="Turn expansion on or off">
+      <span class="dot" id="status-dot"></span>
+      <span class="grow" id="status-text">Trexpanda is on</span>
+      <label class="toggle"><input type="checkbox" id="status-toggle" aria-label="Expansion on or off" /><span></span></label>
     </div>
 
     <div class="sb-foot">
-      <span id="pill-account" class="pill" title="Your Trexpanda account">signed out</span>
+      <button type="button" class="acct-chip" id="acct-chip" title="Your account and plan">
+        <span class="acct-avatar" id="acct-avatar">?</span>
+        <span class="acct-who">
+          <span class="acct-name" id="pill-account">Not signed in</span>
+          <span id="pill-plan" class="plan-badge" style="display:none"></span>
+        </span>
+      </button>
+      <button class="primary small" id="btn-upgrade-top" style="display:none">Upgrade to Pro</button>
       <div class="poweredby">Powered by <b>Lumisha&nbsp;LLC</b></div>
     </div>
   </aside>
@@ -468,41 +677,65 @@
 
       <!-- SNIPPETS -->
       <section id="view-snippets" class="view active">
-        <div class="page-head">
-          <h2>My Snippets</h2>
-          <p>Shortcuts you type that expand into full text. Add dynamic tokens, fill-in fields, images and rich formatting.</p>
+        <div class="page-head head-row">
+          <div class="head-title">
+            <h2>My Snippets</h2>
+            <span id="count" class="head-count"></span>
+          </div>
+          <div class="head-actions">
+            <div class="search-wrap">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+              <input type="text" id="snip-search" placeholder="Search" autocomplete="off" title="Search triggers, text and names (Ctrl+F)" />
+            </div>
+            <select id="snip-sort" title="Sort snippets">
+              <option value="trigger-asc">Trigger A–Z</option>
+              <option value="trigger-desc">Trigger Z–A</option>
+              <option value="name-asc">Name A–Z</option>
+              <option value="name-desc">Name Z–A</option>
+              <option value="created-desc">Newest first</option>
+              <option value="created-asc">Oldest first</option>
+              <option value="uses-desc">Most used</option>
+              <option value="uses-asc">Least used</option>
+              <option value="used-desc">Recently used</option>
+            </select>
+            <div class="menu-wrap">
+              <button class="icon-btn" id="btn-more" title="More" aria-haspopup="true" aria-expanded="false">
+                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
+              </button>
+              <div class="menu" id="more-menu" role="menu">
+                <button role="menuitem" id="btn-import">Import from CSV…</button>
+                <button role="menuitem" id="btn-export">Export to CSV</button>
+                <div class="menu-sep"></div>
+                <button role="menuitem" id="btn-shortcuts">Keyboard shortcuts <span class="kbd">F1</span></button>
+              </div>
+            </div>
+            <button class="primary" id="btn-add" title="New snippet (Ctrl+N)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true" style="width:14px;height:14px"><path d="M12 5v14M5 12h14"/></svg>
+              New snippet
+            </button>
+          </div>
         </div>
 
+        <div class="savings-head">
+          <span class="savings-title">Your time saved</span>
+          <select id="sv-range" title="Show the figures for this period">
+            <option value="7d">Last 7 days</option>
+            <option value="30d">Last 30 days</option>
+            <option value="month">This month</option>
+            <option value="12m">Last 12 months</option>
+            <option value="all" selected>Lifetime</option>
+          </select>
+        </div>
         <div class="savings" id="savings">
           <div class="stat"><div class="n hl" id="sv-time">0 min</div><div class="l">Time saved typing</div></div>
           <div class="stat"><div class="n" id="sv-exp">0</div><div class="l">Expansions</div></div>
           <div class="stat"><div class="n" id="sv-words">0</div><div class="l">Words you didn't type</div></div>
           <div class="stat"><div class="n"><input type="number" id="sv-wpm" min="5" max="200" step="1" value="35" /> <span style="font-size:13px;color:var(--muted)">WPM</span></div><div class="l">Your typing speed (used for the estimate)</div></div>
         </div>
+        <div class="savings-note" id="sv-note" style="display:none"></div>
 
-        <div class="toolbar">
-          <button class="primary" id="btn-add">+ New snippet</button>
-          <button id="btn-import">Import CSV</button>
-          <button id="btn-export">Export CSV</button>
-          <input type="file" id="import-input" accept=".csv,text/csv" style="display:none" />
-          <span id="import-status" class="pill" style="display:none"></span>
-          <span class="spacer"></span>
-          <input type="text" id="snip-search" placeholder="Search trigger, text or name" autocomplete="off" style="width:220px;margin:0" />
-          <select id="snip-sort" title="Sort snippets" style="width:auto;margin:0">
-            <option value="trigger-asc">Trigger A–Z</option>
-            <option value="trigger-desc">Trigger Z–A</option>
-            <option value="name-asc">Name A–Z</option>
-            <option value="name-desc">Name Z–A</option>
-            <option value="created-desc">Newest first</option>
-            <option value="created-asc">Oldest first</option>
-            <option value="uses-desc">Most used</option>
-            <option value="uses-asc">Least used</option>
-            <option value="used-desc">Recently used</option>
-          </select>
-          <button class="primary" id="btn-upgrade-top" style="display:none">✨ Upgrade to Pro</button>
-          <span id="pill-plan" class="pill" style="display:none"></span>
-          <span id="count" class="pill"></span>
-        </div>
+        <input type="file" id="import-input" accept=".csv,text/csv" style="display:none" />
+        <span id="import-status" class="pill" style="display:none;margin-bottom:12px"></span>
 
         <div class="bulkbar" id="bulkbar">
           <span id="bulk-count">0 selected</span>
@@ -511,13 +744,19 @@
           <button id="bulk-delete" class="danger">Delete selected</button>
         </div>
 
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th class="chk"><input type="checkbox" id="snip-all" title="Select all shown" /></th><th>Trigger</th><th>Expands to</th><th class="num">Uses</th><th>Created</th><th></th></tr></thead>
+        <div class="table-wrap" id="snip-table">
+          <table class="snip-table">
+            <thead><tr><th class="chk"><input type="checkbox" id="snip-all" title="Select all shown" /></th><th>Trigger</th><th>Expands to</th><th class="num">Uses</th><th></th></tr></thead>
             <tbody id="snip-rows"></tbody>
           </table>
         </div>
-        <div id="snip-empty" class="empty">No snippets yet. Click “New snippet” to create your first one.</div>
+        <div id="snip-empty" class="empty">
+          <div class="empty-icon" aria-hidden="true">⌨</div>
+          <div class="empty-title" id="snip-empty-title">No snippets yet</div>
+          <div class="empty-sub" id="snip-empty-sub">A snippet is a short trigger, like <span class="kbd">;addr</span>, that turns into your full text as you type.</div>
+          <button class="primary" id="snip-empty-add">Create your first snippet</button>
+          <div class="empty-tip" id="snip-empty-tip">Tip: type <span class="kbd">/</span> and a few letters anywhere to pick a snippet from a list.</div>
+        </div>
       </section>
 
       <!-- TEAM -->
@@ -531,7 +770,7 @@
           <span id="sync-status" class="pill"></span>
           <span class="spacer"></span>
         </div>
-        <div class="table-wrap">
+        <div class="table-wrap" id="team-table">
           <table>
             <thead><tr><th>Trigger</th><th>Expands to</th><th>Label</th></tr></thead>
             <tbody id="team-rows"></tbody>
@@ -540,95 +779,20 @@
         <div id="team-empty" class="empty">No team library synced yet. Set a team source in Settings, then Sync.</div>
       </section>
 
-      <!-- FRIENDS & ACCOUNT -->
+      <!-- FRIENDS -->
       <section id="view-friends" class="view">
         <div class="page-head">
-          <h2>Friends &amp; Account</h2>
-          <p>Manage your plan, and share snippet libraries with people you add.</p>
+          <h2>Friends</h2>
+          <p>Share snippet libraries with people you add.</p>
         </div>
 
-        <!-- shown when Supabase isn't configured in this build -->
-        <div id="cloud-unavailable" class="banner warn" style="display:none"></div>
-
-        <!-- SIGNED OUT: login / signup -->
-        <div id="auth-panel" class="card authwrap" style="display:none">
-          <h3>Connect with friends &amp; coworkers</h3>
-          <p class="sub">Sign in to share your snippet libraries with people you add. Your snippets stay private until you explicitly share a library.</p>
-
-          <button class="btn-google" id="btn-google">
-            <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3c-1.6 4.7-6.1 8-11.3 8-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34 6 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.3-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 16 19 13 24 13c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34 6 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35 26.7 36 24 36c-5.2 0-9.6-3.3-11.2-7.9l-6.5 5C9.6 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.1-4.1 5.6l6.2 5.2C41.9 35.7 44 30.3 44 24c0-1.3-.1-2.3-.4-3.5z"/></svg>
-            Continue with Google
-          </button>
-          <div class="or-divider"><span>or use email</span></div>
-
-          <div class="authtabs">
-            <div class="authtab active" data-auth="signin">Sign in</div>
-            <div class="authtab" data-auth="signup">Create account</div>
-          </div>
-          <div id="auth-error" class="banner" style="display:none"></div>
-
-          <div id="auth-signin">
-            <label>Email</label>
-            <input type="text" id="si-email" placeholder="you@example.com" />
-            <label>Password</label>
-            <input type="password" id="si-password" placeholder="••••••••" />
-            <div class="modal-actions" style="justify-content:flex-start;margin-top:16px">
-              <button class="primary" id="btn-signin">Sign in</button>
-              <button class="ghost" id="btn-forgot" type="button">Forgot password?</button>
-            </div>
-          </div>
-
-          <div id="auth-signup" style="display:none">
-            <label>Username</label>
-            <input type="text" id="su-username" placeholder="jordan" />
-            <p class="hint">3–24 characters. Friends add you by this name.</p>
-            <label>Display name (optional)</label>
-            <input type="text" id="su-display" placeholder="Jordan Lee" />
-            <label>Email</label>
-            <input type="text" id="su-email" placeholder="you@example.com" />
-            <label>Password</label>
-            <input type="password" id="su-password" placeholder="at least 6 characters" />
-            <div class="modal-actions" style="justify-content:flex-start;margin-top:16px">
-              <button class="primary" id="btn-signup">Create account</button>
-            </div>
-          </div>
+        <div id="friends-signin" class="card" style="display:none">
+          <h3>Sign in to share with friends</h3>
+          <p class="sub">Add coworkers by username and share your snippet library with them. Your snippets stay private until you share.</p>
+          <button class="primary" id="btn-friends-signin" type="button">Sign in or create an account</button>
         </div>
 
-        <!-- SIGNED IN -->
-        <div id="account-panel" style="display:none">
-          <div class="card">
-            <div class="list-row" style="margin:0;border:none;background:transparent;padding:0">
-              <div class="avatar" id="me-avatar">?</div>
-              <div class="who">
-                <strong id="me-name">You</strong>
-                <span class="uname" id="me-username">@you</span>
-              </div>
-              <div class="grow"></div>
-              <button id="btn-signout">Sign out</button>
-            </div>
-            <div style="margin-top:12px;text-align:right">
-              <button class="ghost danger small" id="btn-delete-account" type="button">Delete account</button>
-            </div>
-          </div>
-
-          <div class="card" id="billing-card">
-            <div class="list-row" style="margin:0;border:none;background:transparent;padding:0">
-              <div class="who">
-                <strong>Plan: <span id="billing-plan">Free trial</span></strong>
-                <span class="uname" id="billing-sub">30-day free trial</span>
-              </div>
-              <div class="grow"></div>
-              <button class="primary" id="btn-upgrade">✨ Upgrade to Pro</button>
-              <button id="btn-manage-billing" style="display:none">Manage subscription</button>
-            </div>
-            <span id="billing-status" class="pill" style="display:none;margin-top:12px"></span>
-            <div class="inline-form" style="margin-top:14px">
-              <input type="text" id="redeem-code" placeholder="Have a code? Enter it here" autocomplete="off" />
-              <button id="btn-redeem">Redeem</button>
-            </div>
-            <span id="redeem-status" class="pill" style="display:none;margin-top:8px"></span>
-          </div>
-
+        <div id="friends-panel" style="display:none">
           <div class="card">
             <h3>Add a friend</h3>
             <p class="sub">Enter a coworker's username to send a friend request.</p>
@@ -678,71 +842,6 @@
             <div id="shared-empty" class="empty" style="padding:20px">Nothing shared with you yet.</div>
           </div>
         </div>
-      </section>
-
-      <!-- SETTINGS -->
-      <section id="view-settings" class="view">
-        <div class="page-head">
-          <h2>Settings</h2>
-          <p>Expansion behaviour, team library source, and publishing.</p>
-        </div>
-
-        <div class="card">
-          <h3>Team library source</h3>
-          <p class="sub">Where the shared snippet library lives. Everyone on the team points here and syncs.</p>
-          <label>Source (URL or folder path)</label>
-          <input type="text" id="set-source" placeholder="https://example.com/team-library.json  —or—  /Users/you/Dropbox/Team/" />
-          <p class="hint">Use any web link, or a synced folder (Dropbox / Google&nbsp;Drive / OneDrive / network share). A folder should contain <span class="kbd">team-library.json</span>.</p>
-          <div class="grid2" style="margin-top:6px">
-            <div>
-              <label>Auto-sync every (minutes)</label>
-              <input type="number" id="set-interval" min="1" value="30" />
-            </div>
-            <div>
-              <label>On trigger conflict</label>
-              <select id="set-teamwins">
-                <option value="false">My snippet wins (local override)</option>
-                <option value="true">Team snippet wins (updates enforced)</option>
-              </select>
-            </div>
-          </div>
-        </div>
-
-        <div class="card">
-          <h3>Behaviour</h3>
-          <div class="switch"><input type="checkbox" id="set-enabled" /> <label style="margin:0">Expansion enabled</label></div>
-          <div class="switch"><input type="checkbox" id="set-launch" /> <label style="margin:0">Launch at login</label></div>
-          <div class="switch"><input type="checkbox" id="set-suggest" /> <label style="margin:0">Show suggestions while typing a trigger</label></div>
-          <p class="hint" style="margin:2px 0 0">A small popup lists matching snippets and a preview of what each inserts as you type. Click one to insert, or keep typing.</p>
-          <div style="margin-top:10px">
-            <label for="set-hotkey">Create snippet from selected text</label>
-            <select id="set-hotkey">
-              <option value="CommandOrControl+Shift+Y">Ctrl+Shift+Y</option>
-              <option value="CommandOrControl+Shift+K">Ctrl+Shift+K</option>
-              <option value="CommandOrControl+Shift+J">Ctrl+Shift+J</option>
-              <option value="off">Off</option>
-            </select>
-          </div>
-          <p class="hint" style="margin:2px 0 0" id="hotkey-hint">Select text in any app and press the shortcut: a new snippet opens with that text, and you only add the trigger. You can also use "New snippet from copied text" in the tray menu.</p>
-          <div class="switch" id="explorer-row"><input type="checkbox" id="set-explorer" /> <label for="set-explorer" style="margin:0">Show Trexpanda when I right-click a file in File Explorer</label></div>
-          <div class="switch"><input type="checkbox" id="set-errors" /> <label for="set-errors" style="margin:0">Send automatic error reports</label></div>
-          <p class="hint" style="margin:2px 0 0">When something breaks, Trexpanda sends the error details (with personal details removed) so it can be fixed. Never your snippets or anything you type.</p>
-          <div class="modal-actions" style="justify-content:flex-start">
-            <button class="primary" id="btn-save-settings">Save settings</button>
-          </div>
-        </div>
-
-        <div class="card">
-          <h3>Publish (team owners)</h3>
-          <p class="sub">Push your current snippets to a shared folder as <span class="kbd">team-library.json</span> so teammates can sync them.</p>
-          <div class="modal-actions" style="justify-content:flex-start">
-            <button id="btn-choose-folder">Choose folder…</button>
-            <button id="btn-publish">Publish my snippets</button>
-            <span id="publish-status" class="pill"></span>
-          </div>
-        </div>
-
-        <p class="sub" id="app-version" style="margin:8px 4px"></p>
       </section>
 
       <!-- ADMIN (only shown to admins) -->
@@ -901,6 +1000,18 @@
       <button type="button" data-cmd="createLink" title="Add link">Link</button>
       <button type="button" id="rt-image" title="Insert image">Image</button>
       <button type="button" data-cmd="removeFormat" title="Clear formatting">Clear</button>
+      <span class="rt-sep"></span>
+      <div class="menu-wrap">
+        <button type="button" id="rt-insert" aria-haspopup="true" aria-expanded="false">Insert ▾</button>
+        <div class="menu" id="rt-insert-menu" role="menu">
+          <button type="button" role="menuitem" data-insert="{date}">Today's date <span class="muted">{date}</span></button>
+          <button type="button" role="menuitem" data-insert="{time}">Current time <span class="muted">{time}</span></button>
+          <button type="button" role="menuitem" data-insert="{datetime}">Date and time <span class="muted">{datetime}</span></button>
+          <div class="menu-sep"></div>
+          <button type="button" role="menuitem" id="rt-insert-field">Fill-in field… <span class="muted">asks when it fires</span></button>
+          <button type="button" role="menuitem" data-insert="$|">Put the cursor here <span class="muted">$|</span></button>
+        </div>
+      </div>
     </div>
     <div id="edit-repl" class="rt-editor" contenteditable="true" data-placeholder="123 Market Street, San Francisco, CA 94103"></div>
     <input type="file" id="rt-image-input" accept="image/*" style="display:none" />
@@ -909,7 +1020,12 @@
       <button type="button" id="rt-link-apply">Add link</button>
       <button type="button" class="ghost" id="rt-link-cancel">Cancel</button>
     </div>
-    <p class="hint">Formatting (bold, italic, lists, links, images) is kept when the macro pastes into rich apps like email &amp; docs. Tokens: <span class="kbd">{date}</span> <span class="kbd">{time}</span> <span class="kbd">{datetime}</span>. Fill-in fields: <span class="kbd">{{name}}</span> or <span class="kbd">{{order=#}}</span> ask you for a value when the snippet fires. Use <span class="kbd">$|</span> to place the cursor.</p>
+    <div id="rt-field-row" style="display:none;gap:6px;margin-top:6px;align-items:center">
+      <input type="text" id="rt-field-name" placeholder="Field name, e.g. customer name" style="flex:1" />
+      <button type="button" id="rt-field-apply">Insert field</button>
+      <button type="button" class="ghost" id="rt-field-cancel">Cancel</button>
+    </div>
+    <p class="hint">Formatting is kept when it pastes into email and documents. Use <b>Insert</b> to add the date, a fill-in field, or where the cursor lands.</p>
     <label>Attachment (optional)</label>
     <div id="attach-row" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
       <button type="button" class="ghost" id="btn-attach">📎 Attach image or file…</button>
@@ -920,17 +1036,511 @@
         <button type="button" class="ghost danger" id="btn-attach-remove" style="padding:4px 8px">Remove</button>
       </span>
     </div>
-    <p class="hint">An <b>image</b> pastes inline when the trigger fires. A <b>file</b> is copied to your clipboard so you can paste it as an attachment (or its path). Kept small snippets sync best — large files bloat the team library.</p>
+    <p class="hint">Images paste in with the text. Files are copied so you can paste them as an attachment. Up to 1 MB.</p>
 
     <div class="switch"><input type="checkbox" id="edit-enabled" checked /> <label style="margin:0">Enabled</label></div>
     <p class="hint" id="edit-msg" style="display:none"></p>
     <div class="modal-actions">
+      <span class="hint" style="margin:0 auto 0 0">Ctrl+Enter to save · Esc to cancel</span>
       <button class="ghost" id="btn-cancel">Cancel</button>
       <button class="primary" id="btn-save-snippet">Save</button>
     </div>
   </div>
 </div>
 
+<!-- SETTINGS WINDOW (FilesBolt layout: pages on the left, Done at the bottom) -->
+<div class="modal-bg" id="settings-win" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+  <div class="settings-win">
+        <nav class="set-nav" aria-label="Settings pages">
+          <h2 id="settings-title">Settings</h2>
+          <button type="button" data-sp="account" class="on">Account</button>
+          <button type="button" data-sp="usage">Usage</button>
+          <button type="button" data-sp="refer">Refer a friend</button>
+          <button type="button" data-sp="redeem">Redeem a coupon</button>
+          <button type="button" data-sp="general">General</button>
+          <button type="button" data-sp="help">Help</button>
+          <button type="button" data-sp="data">Your data and account</button>
+          <div class="set-version" id="set-version">Trexpanda</div>
+        </nav>
+    <div class="set-main">
+      <div class="set-scroll">
+
+        <!-- ACCOUNT -->
+        <section class="set-page on" id="sp-account">
+          <div id="cloud-unavailable" class="banner warn" style="display:none"></div>
+        <!-- SIGNED OUT: login / signup -->
+        <div id="auth-panel" class="authwrap" style="display:none">
+          <h3 class="sp-title">Sign in to Trexpanda</h3>
+          <p class="sub">Your account keeps your plan and lets you share snippet libraries with people you add. Your snippets stay private until you share a library.</p>
+
+          <div id="auth-google">
+          <button class="btn-google" id="btn-google">
+            <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3c-1.6 4.7-6.1 8-11.3 8-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34 6 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.3-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 16 19 13 24 13c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34 6 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35 26.7 36 24 36c-5.2 0-9.6-3.3-11.2-7.9l-6.5 5C9.6 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.1-4.1 5.6l6.2 5.2C41.9 35.7 44 30.3 44 24c0-1.3-.1-2.3-.4-3.5z"/></svg>
+            Continue with Google
+          </button>
+          <div id="google-wait" class="google-wait" style="display:none">
+            Closed the browser by mistake? <button class="linklike" id="btn-google-cancel">Cancel and try again</button>
+          </div>
+          <div class="or-divider"><span>or use email</span></div>
+          </div>
+
+          <div class="authtabs">
+            <div class="authtab active" data-auth="signin">Sign in</div>
+            <div class="authtab" data-auth="signup">Create account</div>
+          </div>
+          <div id="auth-error" class="banner" style="display:none"></div>
+
+          <div id="auth-signin">
+            <label>Email</label>
+            <input type="text" id="si-email" placeholder="you@example.com" />
+            <label>Password</label>
+            <input type="password" id="si-password" placeholder="••••••••" />
+            <div class="modal-actions" style="justify-content:flex-start;margin-top:16px">
+              <button class="primary" id="btn-signin">Sign in</button>
+              <button class="ghost" id="btn-forgot" type="button">Forgot password?</button>
+            </div>
+          </div>
+
+          <div id="auth-signup" style="display:none">
+            <label>Username</label>
+            <input type="text" id="su-username" placeholder="jordan" />
+            <p class="hint">3–24 characters. Friends add you by this name.</p>
+            <label>Display name (optional)</label>
+            <input type="text" id="su-display" placeholder="Jordan Lee" />
+            <label>Email</label>
+            <input type="text" id="su-email" placeholder="you@example.com" />
+            <label>Password</label>
+            <input type="password" id="su-password" placeholder="at least 8 characters" />
+            <div class="modal-actions" style="justify-content:flex-start;margin-top:16px">
+              <button class="primary" id="btn-signup">Create account</button>
+            </div>
+          </div>
+                  <div id="auth-code" style="display:none">
+            <p class="sub" style="margin-top:4px">We emailed a 6-digit code to <b id="code-email"></b>. Enter it to finish creating your account. The code works for 15 minutes, once.</p>
+            <label for="code-input">6-digit code</label>
+            <input type="text" id="code-input" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123 456" />
+            <div class="modal-actions" style="justify-content:flex-start;margin-top:16px">
+              <button class="primary" id="btn-code-verify">Confirm email</button>
+              <button class="ghost" id="btn-code-resend" type="button">Send a new code</button>
+              <button class="ghost" id="btn-code-back" type="button">Back</button>
+            </div>
+            <p class="hint">No email after a minute? Check spam or promotions, then send a new code.</p>
+          </div>
+        </div>
+
+        <!-- TWO-STEP: signed in with a password/Google, waiting for the authenticator code -->
+        <div id="twostep-panel" class="authwrap" style="display:none">
+          <h3>Enter your code</h3>
+          <p class="sub">Two-step sign-in is on for <b id="ts-email"></b>. Open Google Authenticator (or your authenticator app) and enter the 6-digit code for Trexpanda.</p>
+          <div id="ts-error" class="banner" style="display:none"></div>
+          <input type="text" id="ts-code" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123 456" aria-label="6-digit code" />
+          <div class="modal-actions" style="justify-content:flex-start;margin-top:16px">
+            <button class="primary" id="btn-ts-verify">Verify</button>
+            <button class="ghost" id="btn-ts-cancel" type="button">Use a different account</button>
+          </div>
+          <p class="hint">Lost your phone? Contact support from Help &amp; support and we'll reset two-step sign-in after checking it's you.</p>
+        </div>
+
+
+          <div id="account-panel" style="display:none">
+            <h3 class="sp-title">Account</h3>
+            <div class="acct-head">
+              <div class="avatar big" id="me-avatar">?</div>
+              <div class="who">
+                <strong id="me-name">You</strong>
+                <span class="uname"><span id="me-email"></span> · <span id="me-username">@you</span></span>
+              </div>
+              <div class="grow"></div>
+              <button id="btn-change-name" type="button">Change name…</button>
+            </div>
+
+            <div class="plan-box" id="billing-card">
+              <div class="who">
+                <strong>Plan: <span id="billing-plan">Free trial</span></strong>
+                <span class="uname" id="billing-sub">30-day free trial</span>
+              </div>
+              <div class="grow"></div>
+              <button class="primary" id="btn-upgrade">Upgrade to Pro</button>
+              <button id="btn-manage-billing" style="display:none">Manage subscription</button>
+            </div>
+            <span id="billing-status" class="pill" style="display:none;margin-top:10px"></span>
+
+            <h4 class="sp-sub">Security</h4>
+          <div id="twostep-card">
+            <div class="srow">
+              <div class="srow-text"><b>Two-step sign-in <span class="chip" id="ts-state">Off</span></b>
+                <span class="hint" id="ts-desc">A code from an authenticator app when you sign in.</span></div>
+              <button id="btn-ts-on">Turn on…</button>
+              <button id="btn-ts-off" style="display:none">Turn off…</button>
+            </div>
+            <div id="ts-setup" class="ts-box" style="display:none">
+              <ol class="ts-steps">
+                <li>Install <b>Google Authenticator</b> (or any authenticator app) on your phone.</li>
+                <li>In the app, tap <b>+</b> and scan this code.</li>
+                <li>Enter the 6-digit code the app shows.</li>
+              </ol>
+              <div class="ts-row">
+                <img id="ts-qr" alt="QR code for your authenticator app" width="168" height="168" />
+                <div class="ts-side">
+                  <p class="hint" style="margin-top:0">Can't scan? Type this key into the app instead:</p>
+                  <code id="ts-secret" class="ts-secret"></code>
+                  <label for="ts-setup-code">6-digit code</label>
+                  <input type="text" id="ts-setup-code" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123 456" />
+                  <div class="modal-actions" style="justify-content:flex-start;margin-top:12px">
+                    <button class="primary" id="btn-ts-confirm">Turn on two-step</button>
+                    <button class="ghost" id="btn-ts-setup-cancel" type="button">Cancel</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div id="ts-off-box" class="ts-box" style="display:none">
+              <label for="ts-off-code" style="margin-top:0">Enter a code from your authenticator app to turn two-step off</label>
+              <div class="inline-form">
+                <input type="text" id="ts-off-code" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123 456" />
+                <button class="primary danger-solid" id="btn-ts-off-confirm">Turn off</button>
+                <button class="ghost" id="btn-ts-off-cancel" type="button">Cancel</button>
+              </div>
+            </div>
+            <span id="ts-status" class="pill" style="display:none;margin-top:12px"></span>
+          </div>
+
+            <div class="srow">
+              <div class="srow-text"><b>Password</b><span class="hint" id="pw-desc">Change the password you sign in with.</span></div>
+              <button id="btn-change-password" type="button">Change…</button>
+            </div>
+            <div class="srow">
+              <div class="srow-text"><b>Email address</b><span class="hint">To change it, contact support from your current email.</span></div>
+              <button id="btn-change-email" type="button">Change…</button>
+            </div>
+
+            <h4 class="sp-sub">Emails</h4>
+            <div id="email-prefs">
+              <div class="switch"><input type="checkbox" id="ep-news" /> <label for="ep-news">Tips, news and offers</label></div>
+              <div class="switch"><input type="checkbox" id="ep-monthly" /> <label for="ep-monthly">Monthly summary of what you did</label></div>
+              <div class="switch"><input type="checkbox" id="ep-trial" /> <label for="ep-trial">Reminders before your free time or plan ends</label></div>
+              <p class="hint">Account and security emails, like sign-in codes, always arrive.</p>
+            </div>
+            <p class="hint" id="email-prefs-off" style="display:none">Email choices will appear here soon.</p>
+
+            <div style="margin-top:18px"><button id="btn-signout" type="button">Sign out</button></div>
+          </div>
+        </section>
+
+        <!-- USAGE -->
+        <section class="set-page" id="sp-usage">
+          <h3 class="sp-title">Usage</h3>
+          <p class="sub">What Trexpanda has done for you<span id="us-since"></span>.</p>
+          <div class="us-grid">
+            <div class="us-stat"><span class="n" id="us-time">0m</span><span class="l">Time saved</span></div>
+            <div class="us-stat"><span class="n" id="us-exp">0</span><span class="l" id="us-exp-l">Expansions</span></div>
+            <div class="us-stat"><span class="n" id="us-words">0</span><span class="l">Words you didn't type</span></div>
+          </div>
+          <h4 class="sp-sub">Most used snippets</h4>
+          <div id="us-top"></div>
+          <p class="hint">Time saved uses your typing speed (set it on My Snippets). Counts stay on your devices and in your account; what you type is never sent.</p>
+        </section>
+
+        <!-- REFER A FRIEND -->
+        <section class="set-page" id="sp-refer">
+          <h3 class="sp-title">Refer a friend</h3>
+          <div id="ref-signin" class="hint" style="display:none">Sign in to get your invite code.</div>
+          <div id="ref-body">
+            <p class="sub">Share your invite code. When a friend creates a Trexpanda account and enters it, you get <b>1 month of Pro free</b>. You can earn up to 12 months a year.</p>
+            <div class="ref-box">
+              <span class="hint" style="margin:0">Your invite code</span>
+              <div class="ref-code" id="ref-code">…</div>
+              <div class="ref-actions">
+                <button class="primary" id="btn-ref-copy-invite" type="button">Copy invite</button>
+                <button id="btn-ref-copy-code" type="button">Copy code</button>
+                <button id="btn-ref-email" type="button">Share by email</button>
+              </div>
+            </div>
+            <p id="ref-stats" style="margin:12px 0 0"></p>
+            <div id="ref-use">
+              <h4 class="sp-sub">Got an invite code from a friend?</h4>
+              <div class="inline-form">
+                <input type="text" id="ref-input" placeholder="Invite code" autocomplete="off" />
+                <button id="btn-ref-use" type="button">Use code</button>
+              </div>
+              <span id="ref-status" class="pill" style="display:none;margin-top:8px"></span>
+            </div>
+            <p class="hint" style="margin-top:22px">Invite codes work for new accounts, within 14 days of signing up, on a computer that hasn't used Trexpanda with another account.</p>
+          </div>
+          <p class="hint" id="ref-off" style="display:none">Refer a friend will appear here soon.</p>
+        </section>
+
+        <!-- REDEEM A COUPON -->
+        <section class="set-page" id="sp-redeem">
+          <h3 class="sp-title">Redeem a coupon</h3>
+          <p class="sub">Got a code from Trexpanda, a promotion or your company? Enter it to unlock Pro.</p>
+          <div class="inline-form">
+            <input type="text" id="redeem-code" placeholder="Coupon code" autocomplete="off" />
+            <button class="primary" id="btn-redeem">Redeem</button>
+          </div>
+          <span id="redeem-status" class="pill" style="display:none;margin-top:8px"></span>
+          <p class="hint" id="redeem-signin" style="display:none">Sign in first (Account), then redeem your code.</p>
+        </section>
+
+        <!-- GENERAL -->
+        <section class="set-page" id="sp-general">
+        <div class="sgroup">
+          <h3>Appearance</h3>
+          <div class="seg" id="set-theme" role="radiogroup" aria-label="Theme">
+            <button type="button" data-theme="system" role="radio">System</button>
+            <button type="button" data-theme="light" role="radio">Light</button>
+            <button type="button" data-theme="dark" role="radio">Dark</button>
+          </div>
+          <p class="hint">System follows your computer's light or dark mode.</p>
+        </div>
+
+        <div class="sgroup">
+          <h3>Behaviour</h3>
+          <div class="switch"><input type="checkbox" id="set-enabled" /> <label style="margin:0">Expansion enabled</label></div>
+          <div class="switch"><input type="checkbox" id="set-launch" /> <label style="margin:0">Launch at login</label></div>
+          <div class="switch"><input type="checkbox" id="set-suggest" /> <label style="margin:0">Show suggestions while typing a trigger</label></div>
+          <p class="hint" style="margin:2px 0 0">A small popup lists matching snippets and a preview of what each inserts as you type. Use ↑ ↓ and Enter (or click) to insert one, Esc to close, or just keep typing.</p>
+          <div style="margin-top:10px">
+            <label for="set-hotkey">Create snippet from selected text</label>
+            <select id="set-hotkey">
+              <option value="CommandOrControl+Shift+Y">Ctrl+Shift+Y</option>
+              <option value="CommandOrControl+Shift+K">Ctrl+Shift+K</option>
+              <option value="CommandOrControl+Shift+J">Ctrl+Shift+J</option>
+              <option value="off">Off</option>
+            </select>
+          </div>
+          <p class="hint" style="margin:2px 0 0" id="hotkey-hint">Select text in any app and press the shortcut: a new snippet opens with that text, and you only add the trigger. You can also use "New snippet from copied text" in the tray menu.</p>
+          <div class="switch" id="explorer-row"><input type="checkbox" id="set-explorer" /> <label for="set-explorer" style="margin:0">Show Trexpanda when I right-click a file in File Explorer</label></div>
+          <div class="switch"><input type="checkbox" id="set-errors" /> <label for="set-errors" style="margin:0">Send automatic error reports</label></div>
+          <p class="hint" style="margin:2px 0 0">When something breaks, Trexpanda sends the error details (with personal details removed) so it can be fixed. Never your snippets or anything you type.</p>
+          <div class="modal-actions" style="justify-content:flex-start">
+            <button class="primary" id="btn-save-settings">Save settings</button>
+          </div>
+        </div>
+
+
+        <div class="sgroup">
+          <h3>Team library source</h3>
+          <p class="sub">Where the shared snippet library lives. Everyone on the team points here and syncs.</p>
+          <label>Source (URL or folder path)</label>
+          <input type="text" id="set-source" placeholder="https://example.com/team-library.json  —or—  /Users/you/Dropbox/Team/" />
+          <p class="hint">Use any web link, or a synced folder (Dropbox / Google&nbsp;Drive / OneDrive / network share). A folder should contain <span class="kbd">team-library.json</span>.</p>
+          <div class="grid2" style="margin-top:6px">
+            <div>
+              <label>Auto-sync every (minutes)</label>
+              <input type="number" id="set-interval" min="1" value="30" />
+            </div>
+            <div>
+              <label>On trigger conflict</label>
+              <select id="set-teamwins">
+                <option value="false">My snippet wins (local override)</option>
+                <option value="true">Team snippet wins (updates enforced)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="sgroup">
+          <h3>Publish (team owners)</h3>
+          <p class="sub">Push your current snippets to a shared folder as <span class="kbd">team-library.json</span> so teammates can sync them.</p>
+          <div class="modal-actions" style="justify-content:flex-start">
+            <button id="btn-choose-folder">Choose folder…</button>
+            <button id="btn-publish">Publish my snippets</button>
+            <span id="publish-status" class="pill"></span>
+          </div>
+        </div>
+
+        <div class="sgroup">
+          <h3>Updates</h3>
+        <div id="updates-card">
+          <div class="list-row" style="margin:0;border:none;background:transparent;padding:0">
+            <div class="who">
+              <strong id="app-version">Trexpanda</strong>
+              <span class="uname" id="update-status">Updates install automatically when you're not typing.</span>
+            </div>
+            <div class="grow"></div>
+            <button id="btn-check-updates">Check for updates</button>
+            <button class="primary" id="btn-install-update" style="display:none">Restart to update</button>
+          </div>
+        </div>
+          <div style="margin-top:10px"><button id="btn-set-shortcuts" type="button">Keyboard shortcuts</button></div>
+        </div>
+        </section>
+
+        <!-- HELP -->
+        <section class="set-page" id="sp-help">
+          <h3 class="sp-title">Help</h3>
+          <div class="srow">
+            <div class="srow-text"><b>Contact support</b><span class="hint">Send us a message. We usually reply within a day.</span></div>
+            <button id="btn-help-contact" type="button">Contact support…</button>
+          </div>
+          <div class="srow">
+            <div class="srow-text"><b>Show the tour</b><span class="hint">A quick look at how Trexpanda works.</span></div>
+            <button id="btn-help-tour" type="button">Show the tour</button>
+          </div>
+          <div class="srow">
+            <div class="srow-text"><b>Keyboard shortcuts</b><span class="hint">Every shortcut in one list. You can also press F1 anywhere.</span></div>
+            <button id="btn-help-shortcuts" type="button">Show shortcuts</button>
+          </div>
+          <h4 class="sp-sub">Your requests</h4>
+          <p class="hint" style="margin-top:0">From the last 90 days. We also reply by email.</p>
+          <div id="help-requests"></div>
+        </section>
+
+        <!-- YOUR DATA AND ACCOUNT -->
+        <section class="set-page" id="sp-data">
+          <h3 class="sp-title">Your data</h3>
+          <p class="sub" style="margin-bottom:10px">Get a copy of everything Trexpanda keeps about your account, plus the snippets and settings on this computer (a .json file).</p>
+          <button id="btn-download-data" type="button">Download my data…</button>
+          <p class="sub" style="margin:14px 0 10px">Or export just your snippets as a spreadsheet (.csv). Free on every plan.</p>
+          <button id="btn-export-csv" type="button">Export snippets…</button>
+
+          <div id="delete-box">
+            <h3 class="sp-title" style="margin-top:26px">Delete account</h3>
+            <p class="sub" style="margin-bottom:6px">Deleting your account removes it for good: your plan, free trial, coupon time, invite rewards, friends, shared libraries and usage numbers. It can't be undone.</p>
+            <p class="hint" style="margin-top:0">Snippets on this computer aren't affected. They stay here.</p>
+            <label for="del-email">To continue, type the email you're signed in with:</label>
+            <input type="text" id="del-email" placeholder="your email address" autocomplete="off" style="max-width:360px" />
+            <p class="hint">Then you'll confirm with a code we email you<span id="del-ts-hint"> (and your authenticator app)</span>.</p>
+            <button class="linklike danger" id="btn-delete-account" type="button">Delete my account…</button>
+          </div>
+          <p class="hint" id="data-signin" style="display:none;margin-top:20px">Sign in to download your account data or delete your account.</p>
+        </section>
+
+      </div>
+      <div class="set-foot"><button class="primary" id="settings-done" type="button">Done</button></div>
+    </div>
+  </div>
+</div>
+
+<!-- CHANGE NAME -->
+<div class="modal-bg" id="dlg-name" role="dialog" aria-modal="true" aria-labelledby="dlg-name-title">
+  <div class="modal small">
+    <h3 id="dlg-name-title">Change name</h3>
+    <label for="nm-display" style="margin-top:0">Your name</label>
+    <input type="text" id="nm-display" maxlength="60" />
+    <label for="nm-username">Username</label>
+    <input type="text" id="nm-username" maxlength="24" />
+    <p class="hint">3–24 characters. Friends add you by this name.</p>
+    <div id="nm-error" class="banner" style="display:none;margin:12px 0 0"></div>
+    <div class="modal-actions"><button class="ghost" id="nm-cancel" type="button">Cancel</button><button class="primary" id="nm-save" type="button">Save</button></div>
+  </div>
+</div>
+
+<!-- CHANGE PASSWORD (signed in) -->
+<div class="modal-bg" id="dlg-password" role="dialog" aria-modal="true" aria-labelledby="dlg-pw-title">
+  <div class="modal small">
+    <h3 id="dlg-pw-title">Change password</h3>
+    <div id="pw-current-wrap">
+      <label for="pw-current" style="margin-top:0">Current password</label>
+      <input type="password" id="pw-current" autocomplete="current-password" />
+    </div>
+    <label for="pw-new">New password</label>
+    <input type="password" id="pw-new" autocomplete="new-password" placeholder="at least 8 characters" />
+    <label for="pw-new2">New password again</label>
+    <input type="password" id="pw-new2" autocomplete="new-password" />
+    <div id="pw-code-wrap" style="display:none">
+      <p class="sub" style="margin:14px 0 0">To confirm it's you, we emailed a 6-digit code to <b id="pw-code-email"></b>.</p>
+      <label for="pw-code">6-digit code</label>
+      <input type="text" id="pw-code" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123 456" />
+    </div>
+    <div id="pw-error" class="banner" style="display:none;margin:12px 0 0"></div>
+    <div class="modal-actions"><button class="ghost" id="pw-cancel" type="button">Cancel</button><button class="primary" id="pw-save" type="button">Change password</button></div>
+  </div>
+</div>
+
+<!-- FORGOT PASSWORD (code from email) -->
+<div class="modal-bg" id="dlg-reset" role="dialog" aria-modal="true" aria-labelledby="dlg-reset-title">
+  <div class="modal small">
+    <h3 id="dlg-reset-title">Choose a new password</h3>
+    <p class="sub" style="margin-top:-6px">If there's an account for <b id="rs-email"></b>, we've emailed it a 6-digit code. The code works for 15 minutes, once.</p>
+    <label for="rs-code" style="margin-top:0">6-digit code</label>
+    <input type="text" id="rs-code" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123 456" />
+    <label for="rs-new">New password</label>
+    <input type="password" id="rs-new" autocomplete="new-password" placeholder="at least 8 characters" />
+    <label for="rs-new2">New password again</label>
+    <input type="password" id="rs-new2" autocomplete="new-password" />
+    <div id="rs-ts-wrap" style="display:none">
+      <label for="rs-ts">Code from your authenticator app</label>
+      <input type="text" id="rs-ts" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123 456" />
+    </div>
+    <div id="rs-error" class="banner" style="display:none;margin:12px 0 0"></div>
+    <div class="modal-actions">
+      <button class="ghost" id="rs-resend" type="button" style="margin-right:auto">Send a new code</button>
+      <button class="ghost" id="rs-cancel" type="button">Cancel</button><button class="primary" id="rs-save" type="button">Save and sign in</button>
+    </div>
+  </div>
+</div>
+
+<!-- DELETE ACCOUNT (code from email, plus two-step) -->
+<div class="modal-bg" id="dlg-delete" role="dialog" aria-modal="true" aria-labelledby="dlg-del-title">
+  <div class="modal small">
+    <h3 id="dlg-del-title">Delete your account?</h3>
+    <p class="sub" style="margin-top:-6px">We emailed a 6-digit code to <b id="dl-email"></b>. Enter it to delete your account for good.</p>
+    <label for="dl-code" style="margin-top:0">Code from the email</label>
+    <input type="text" id="dl-code" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123 456" />
+    <div id="dl-ts-wrap" style="display:none">
+      <label for="dl-ts">Code from your authenticator app</label>
+      <input type="text" id="dl-ts" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123 456" />
+    </div>
+    <div id="dl-error" class="banner" style="display:none;margin:12px 0 0"></div>
+    <div class="modal-actions">
+      <button class="ghost" id="dl-resend" type="button" style="margin-right:auto">Send a new code</button>
+      <button class="ghost" id="dl-cancel" type="button">Cancel</button><button class="primary danger-solid" id="dl-confirm" type="button">Delete my account</button>
+    </div>
+  </div>
+</div>
+
+<!-- WELCOME TOUR (first run, and Settings > Help > Show the tour) -->
+<div class="modal-bg" id="tour" role="dialog" aria-modal="true" aria-labelledby="tour-title">
+  <div class="modal small tour">
+    <div class="tour-art" id="tour-art"></div>
+    <h3 id="tour-title"></h3>
+    <p class="sub" id="tour-text"></p>
+    <div class="tour-dots" id="tour-dots"><span></span><span></span><span></span></div>
+    <div class="modal-actions">
+      <button class="ghost" id="tour-skip" type="button" style="margin-right:auto">Skip</button>
+      <button class="ghost" id="tour-back" type="button">Back</button>
+      <button class="primary" id="tour-next" type="button">Next</button>
+    </div>
+  </div>
+</div>
+
+<!-- CONFIRM DIALOG (replaces the browser's confirm/alert pop-ups) -->
+<div class="modal-bg" id="confirm" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+  <div class="modal small">
+    <h3 id="confirm-title">Are you sure?</h3>
+    <p class="confirm-body" id="confirm-body"></p>
+    <div class="modal-actions">
+      <button class="ghost" id="confirm-cancel">Cancel</button>
+      <button class="primary" id="confirm-ok">OK</button>
+    </div>
+  </div>
+</div>
+
+<!-- KEYBOARD SHORTCUTS (F1) -->
+<div class="modal-bg" id="shortcuts" role="dialog" aria-modal="true" aria-labelledby="shortcuts-title">
+  <div class="modal small">
+    <h3 id="shortcuts-title">Keyboard shortcuts</h3>
+    <div class="sc-group">Anywhere you type</div>
+    <div class="sc-row"><span>Show matching snippets</span><span><span class="kbd">/</span> or <span class="kbd">;</span> then a few letters</span></div>
+    <div class="sc-row"><span>Choose in the list</span><span><span class="kbd">↑</span> <span class="kbd">↓</span></span></div>
+    <div class="sc-row"><span>Insert the chosen snippet</span><span><span class="kbd">Enter</span> or <span class="kbd">Tab</span></span></div>
+    <div class="sc-row"><span>Close the list</span><span><span class="kbd">Esc</span></span></div>
+    <div class="sc-group">In this window</div>
+    <div class="sc-row"><span>New snippet</span><span><span class="kbd">Ctrl+N</span></span></div>
+    <div class="sc-row"><span>Search snippets</span><span><span class="kbd">Ctrl+F</span></span></div>
+    <div class="sc-row"><span>Save the snippet you're editing</span><span><span class="kbd">Ctrl+Enter</span></span></div>
+    <div class="sc-row"><span>Settings</span><span><span class="kbd">Ctrl+,</span></span></div>
+    <div class="sc-row"><span>This list</span><span><span class="kbd">F1</span></span></div>
+    <p class="hint">On a Mac, use <span class="kbd">⌘</span> instead of Ctrl.</p>
+    <div class="modal-actions"><button class="primary" id="shortcuts-close">Done</button></div>
+  </div>
+</div>
+
+<!-- TOAST: short result messages ("Snippet saved") -->
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="usage-range.js"></script>
 <script src="renderer.js"></script>
 <script src="support.js"></script>
 </body>

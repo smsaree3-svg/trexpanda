@@ -32,6 +32,37 @@ jobs:
       - name: Tests
         run: npm test
 
+  windows-caret:
+    name: Caret helper on Windows
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Start the caret helper and query it
+        run: node scripts/ci/caret-helper-check.js
+      - name: Installer closes a running Trexpanda (build/trex-close.ps1)
+        shell: powershell
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'Programs\Trexpanda'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          Copy-Item "$env:SystemRoot\System32\PING.EXE" (Join-Path $dir 'Trexpanda.exe')
+          Copy-Item "$env:SystemRoot\System32\PING.EXE" (Join-Path $dir 'helper.exe')
+          $a = Start-Process (Join-Path $dir 'Trexpanda.exe') -ArgumentList '-n','300','127.0.0.1' -WindowStyle Hidden -PassThru
+          $b = Start-Process (Join-Path $dir 'helper.exe') -ArgumentList '-n','300','127.0.0.1' -WindowStyle Hidden -PassThru
+          Start-Sleep 1
+          & powershell -NoProfile -ExecutionPolicy Bypass -File build\trex-close.ps1 -InstDir $dir
+          $code = $LASTEXITCODE
+          Get-Content (Join-Path $env:TEMP 'trexpanda-install.log')
+          if ($code -ne 0) { throw "trex-close.ps1 exit $code" }
+          if (Get-Process -Id $a.Id -ErrorAction SilentlyContinue) { throw 'Trexpanda.exe still running' }
+          if (Get-Process -Id $b.Id -ErrorAction SilentlyContinue) { throw 'helper in install folder still running' }
+          & powershell -NoProfile -ExecutionPolicy Bypass -File build\trex-close.ps1 -InstDir $dir
+          if ($LASTEXITCODE -ne 0) { throw 'second run should find nothing' }
+          Write-Host 'ok: installer close script closed both processes'
+
   database:
     name: Database rules and support center
     runs-on: ubuntu-latest

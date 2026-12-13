@@ -100,8 +100,10 @@ async function previewDiagnostics() {
 async function submitTicket() {
   const title = $('sup-title').value.trim();
   const description = $('sup-desc').value.trim();
-  if (title.length < 3) { supMsg('Add a short title.', 'bad'); $('sup-title').focus(); return; }
-  if (description.length < 5) { supMsg('Tell us what happened.', 'bad'); $('sup-desc').focus(); return; }
+  // Only what the server needs: a title of 3+ characters and some description.
+  // Missing input is a nudge (amber), not an error (red).
+  if (title.length < 3) { supMsg('Add a title of at least 3 characters.', 'warn'); $('sup-title').focus(); return; }
+  if (!description) { supMsg('Describe what happened (a few words is fine).', 'warn'); $('sup-desc').focus(); return; }
   const btn = $('sup-submit'); btn.disabled = true; btn.textContent = 'Sending…'; supMsg('');
   const r = await cc('supportSubmit', {
     kind: $('sup-kind').value, title, description, steps: $('sup-steps').value.trim(),
@@ -324,7 +326,7 @@ async function openDeskTicket(ref) {
   box.querySelectorAll('[data-act]').forEach((b) => b.addEventListener('click', async () => {
     const act = b.dataset.act; const note = $('desk-note').value.trim();
     if (act === 'request_changes' && !note) { status('Write what should change in the note first.', 'bad'); $('desk-note').focus(); return; }
-    if (['reject', 'request_rollback', 'authorize_deploy'].includes(act) && !window.confirm(b.textContent + '?')) return;
+    if (['reject', 'request_rollback', 'authorize_deploy'].includes(act) && !(await window.askConfirm({ title: b.textContent + '?', ok: b.textContent }))) return;
     b.disabled = true;
     const x = await cc('supportAdminAction', t.ref, act, note || null, act === 'authorize_deploy' ? t.head_sha : null);
     b.disabled = false;
