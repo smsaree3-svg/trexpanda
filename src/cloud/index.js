@@ -409,11 +409,28 @@ class CloudService {
    * Ask the create-checkout-session Edge Function for a Stripe Checkout URL.
    * The main process opens the returned URL in the user's browser.
    */
+  /**
+   * Turn a payment server error into words a person can act on. Never shows
+   * the raw technical message (it names the provider and means nothing to users).
+   */
+  static async _paymentError(error, fallback) {
+    let status = 0; let body = null;
+    try {
+      const res = error && error.context;
+      status = (res && res.status) || 0;
+      if (res && typeof res.json === 'function') body = await res.json();
+    } catch (_) {}
+    if (status === 401) return new Error('Please sign in again, then try once more.');
+    // 409 carries a message written for people ("You already have Trexpanda Pro...").
+    if (status === 409 && body && typeof body.error === 'string') return new Error(body.error);
+    return new Error(fallback);
+  }
+
   async startCheckout() {
     const client = this._requireClient();
     const { data, error } = await client.functions.invoke('create-checkout-session', { body: {} });
-    if (error) throw new Error(error.message || 'Could not start checkout.');
-    if (!data || !data.url) throw new Error((data && data.error) || 'No checkout URL returned.');
+    if (error) throw await CloudService._paymentError(error, 'Upgrading isn\'t available right now. Please try again later, or contact support.');
+    if (!data || !data.url) throw new Error('Upgrading isn\'t available right now. Please try again later, or contact support.');
     return data; // { url }
   }
 
@@ -421,8 +438,8 @@ class CloudService {
   async openBillingPortal() {
     const client = this._requireClient();
     const { data, error } = await client.functions.invoke('create-portal-session', { body: {} });
-    if (error) throw new Error(error.message || 'Could not open the billing portal.');
-    if (!data || !data.url) throw new Error((data && data.error) || 'No portal URL returned.');
+    if (error) throw await CloudService._paymentError(error, 'Billing can\'t be opened right now. Please try again later, or contact support.');
+    if (!data || !data.url) throw new Error('Billing can\'t be opened right now. Please try again later, or contact support.');
     return data; // { url }
   }
 
@@ -435,7 +452,9 @@ class CloudService {
 
   async signUp({ email, password, username, displayName }) {
     const client = this._requireClient();
-    const uname = String(username || '').trim();
+    // The sign-up form no longer asks for a username: make one from the email
+    // (taken names get a short suffix in _ensureProfile). It can be changed later.
+    const uname = String(username || '').trim() || deriveUsername({}, { email });
     if (!isValidUsername(uname)) {
       throw new Error('Username must be 3-24 characters: letters, numbers, dot, dash or underscore.');
     }

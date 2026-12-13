@@ -167,7 +167,11 @@ test('Settings has the FilesBolt pages, in order', () => {
 });
 
 test('email address can only be changed through support', () => {
-  assert(index.includes('To change it, contact support from your current email.'));
+  assert(!index.includes('btn-change-email'), 'no change-email option at all');
+  for (const page of ['index.html', 'help.html']) {
+    const html = fs.readFileSync(path.join(__dirname, '../docs', page), 'utf8');
+    assert(html.includes('Can I change the email on my account?'), 'FAQ on ' + page);
+  }
   assert(!/updateUser\(\{\s*email/.test(fs.readFileSync(path.join(__dirname, '../src/cloud/index.js'), 'utf8')), 'the app never changes the email itself');
 });
 
@@ -264,6 +268,66 @@ test('CloudService: cancelGoogleSignIn ends a waiting sign-in quietly; a second 
 test('Settings shows "Cancel and try again" while waiting for Google', () => {
   assert(index.includes('id="btn-google-cancel"') && index.includes('Closed the browser by mistake?'));
   assert(/cc\('cancelGoogleSignIn'\)/.test(renderer));
+});
+
+test('Create account: no username box; eye buttons, confirm password and strength meter', () => {
+  assert(!index.includes('id="su-username"'), 'username is not asked at sign-up');
+  for (const id of ['su-password2', 'su-strength', 'su-match']) assert(index.includes('id="' + id + '"'), id);
+  for (const id of ['si-password', 'su-password', 'su-password2']) assert(index.includes('data-eye="' + id + '"'), 'eye for ' + id);
+  assert(/The two passwords don\\'t match/.test(renderer));
+  const src = renderer.match(/function passwordStrength\(pw\) \{[\s\S]*?\n\}/)[0];
+  const passwordStrength = new Function(src + '; return passwordStrength;')();
+  assert.strictEqual(passwordStrength('short').label, 'Too short');
+  assert.strictEqual(passwordStrength('password123').label, 'Weak');
+  assert.strictEqual(passwordStrength('abcdefgh').score, 1);
+  assert(passwordStrength('Tr3xpanda!2026-Long').score === 4);
+  assert(!/#d93025|#e5484d|red/i.test(index.match(/\.pw-s1[^\n]*/)[0]), 'red is only for errors');
+});
+
+test('signUp without a username makes one from the email', async () => {
+  let sent = null;
+  const c = fake();
+  c.auth.signUp = async (args) => { sent = args; return { data: { session: null }, error: null }; };
+  const svc = service(c);
+  const res = await svc.signUp({ email: 'Jordan.Lee+x@example.test', password: 'longenough1' });
+  assert.deepStrictEqual(res, { needsConfirmation: true, email: 'Jordan.Lee+x@example.test' });
+  assert.strictEqual(sent.options.data.username, 'jordan.lee');
+});
+
+test('Upgrade errors are plain words, never the raw server message', async () => {
+  const c = fake();
+  const mk = (status, body) => ({ message: 'Edge Function returned a non-2xx status code', context: { status, json: async () => body } });
+  c.functions = { invoke: async () => ({ data: null, error: mk(400, { error: 'Invalid API Key provided: sk_live_x' }) }) };
+  const svc = service(c);
+  await assert.rejects(svc.startCheckout(), (e) => /isn't available right now/.test(e.message) && !/Edge Function|API Key|sk_/.test(e.message));
+  c.functions.invoke = async () => ({ data: null, error: mk(409, { error: 'You already have Trexpanda Pro. Use Manage billing to change it.' }) });
+  await assert.rejects(svc.startCheckout(), /already have Trexpanda Pro/);
+  c.functions.invoke = async () => ({ data: null, error: mk(500, null) });
+  await assert.rejects(svc.openBillingPortal(), (e) => /can't be opened right now/.test(e.message));
+});
+
+test('Email address row shows the email with no Change button', () => {
+  assert(index.includes('id="me-email-row"'));
+  const row = index.match(/<b>Email address<\/b>[\s\S]*?<\/div>/)[0];
+  assert(!/<button/.test(row), 'no button in the email row');
+});
+
+test('Friend requests: badge on Friends, a note for new ones, checked every few minutes', () => {
+  assert(index.includes('id="friends-badge"'));
+  const src = renderer.match(/let seenRequestIds = null;[\s\S]*?\nfunction updateFriendsBadge[\s\S]*?\n\}/)[0];
+  const els = { 'friends-badge': { textContent: '', style: {} } };
+  const toasts = [];
+  const run = new Function('$', 'toast', src + '; return updateFriendsBadge;');
+  const update = run((id) => els[id], (m) => toasts.push(m));
+  update([{ friendshipId: 'a', profile: { display_name: 'Sam' } }]);
+  assert.strictEqual(els['friends-badge'].textContent, '1');
+  assert.strictEqual(toasts.length, 0, 'requests already there on start don\'t pop a note');
+  update([{ friendshipId: 'a' }, { friendshipId: 'b', profile: { username: 'jo' } }]);
+  assert.strictEqual(els['friends-badge'].textContent, '2');
+  assert.deepStrictEqual(toasts, ['@jo sent you a friend request. Open Friends to answer.']);
+  update([]);
+  assert.strictEqual(els['friends-badge'].style.display, 'none');
+  assert(/setInterval\(checkFriendRequests, 5 \* 60 \* 1000\)/.test(renderer));
 });
 
 Promise.all(pending).then(() => console.log(`\naccount: ${passed} passed`));

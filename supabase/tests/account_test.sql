@@ -168,4 +168,23 @@ do $$ begin
 end $$;
 rollback;
 
+-- F: a friend request emails the person who was added (once).
+begin;
+insert into auth.users(id, email, email_confirmed_at, created_at) values
+  ('00000000-0000-0000-0000-0000000000c2','dave@example.test', now(), now());
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-00000000000a',true);
+select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-00000000000a","aal":"aal1"}',true);
+set local role authenticated;
+insert into public.friendships(requester_id, addressee_id)
+  values ('00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-0000000000c2');
+reset role;
+do $$ declare n int; p jsonb; begin
+  select count(*), max(payload::text)::jsonb into n, p from public.email_queue
+   where kind = 'friend_request' and user_id = '00000000-0000-0000-0000-0000000000c2';
+  if n <> 1 then raise exception 'F1 FAIL: % friend_request emails queued', n; end if;
+  if p->>'from_username' <> 'alice.real' then raise exception 'F1 FAIL: payload %', p; end if;
+  raise notice 'F1 ok: a friend request queues one email to the person added';
+end $$;
+rollback;
+
 do $$ begin raise notice 'ALL ACCOUNT TESTS PASSED'; end $$;

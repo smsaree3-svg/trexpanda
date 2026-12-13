@@ -1207,10 +1207,56 @@ let cloud = {
   subs: new Set(), // library ids I've turned on
 };
 
+/** Rough password strength: 1 weak, 2 fair, 3 good, 4 strong. Never leaves this window. */
+function passwordStrength(pw) {
+  pw = String(pw || '');
+  if (pw.length < 8) return { score: 1, label: 'Too short' };
+  let points = 0;
+  if (pw.length >= 12) points++;
+  if (pw.length >= 16) points++;
+  if (/[a-z]/.test(pw) && /[A-Z]/.test(pw)) points++;
+  if (/\d/.test(pw)) points++;
+  if (/[^A-Za-z0-9]/.test(pw)) points++;
+  if (/^(.)\1+$/.test(pw) || /^(password|12345678|qwerty)/i.test(pw)) points = 0;
+  const score = points <= 1 ? 1 : points === 2 ? 2 : points === 3 ? 3 : 4;
+  return { score, label: ['', 'Weak', 'Fair', 'Good', 'Strong'][score] };
+}
+
 function cc(method, ...args) {
   return window.api.cloud.call(method, ...args).then((r) => r || { ok: false, error: 'no response' });
 }
 function initial(s) { return (String(s || '?').trim()[0] || '?').toUpperCase(); }
+
+// -- friend requests: badge on Friends, a note when a new one arrives --------
+let seenRequestIds = null; // null until the first load, so old requests don't pop a note
+function updateFriendsBadge(incoming) {
+  const list = incoming || [];
+  const badge = $('friends-badge');
+  badge.textContent = list.length > 9 ? '9+' : String(list.length);
+  badge.style.display = list.length ? '' : 'none';
+  const ids = list.map((x) => x.friendshipId);
+  if (seenRequestIds) {
+    const fresh = list.filter((x) => !seenRequestIds.has(x.friendshipId));
+    if (fresh.length) {
+      const p = fresh[0].profile || {};
+      const who = p.display_name || p.displayName || (p.username ? '@' + p.username : 'Someone');
+      toast(fresh.length === 1 ? who + ' sent you a friend request. Open Friends to answer.'
+        : fresh.length + ' new friend requests. Open Friends to answer.', 'ok');
+    }
+  }
+  seenRequestIds = new Set(ids);
+}
+
+/** Check for new friend requests now and then while the app is open (small request). */
+async function checkFriendRequests() {
+  if (!signedIn()) return;
+  const fr = await cc('listFriends');
+  if (!fr.ok) return;
+  cloud.friends = fr.data;
+  if (document.querySelector('.tab.active[data-view="friends"]')) renderCloud(); else updateFriendsBadge(fr.data.incoming);
+}
+setInterval(checkFriendRequests, 5 * 60 * 1000);
+window.addEventListener('focus', () => { if (!checkFriendRequests.last || Date.now() - checkFriendRequests.last > 60000) { checkFriendRequests.last = Date.now(); checkFriendRequests(); } });
 
 async function refreshCloud() {
   const st = await cc('status');
@@ -1269,6 +1315,7 @@ function renderCloud() {
     return;
   }
   un.style.display = 'none';
+  if (!s.signedIn) { seenRequestIds = null; updateFriendsBadge([]); seenRequestIds = null; }
   if (s.signedIn) { auth.style.display = 'none'; acct.style.display = 'block'; renderAccount(); renderFriends(); }
   else if (s.needsTwoStep) {
     auth.style.display = 'none'; acct.style.display = 'none'; ts.style.display = 'block';
@@ -1364,6 +1411,7 @@ function renderAccount() {
   $('me-name').textContent = u.displayName || u.username || 'You';
   $('me-username').textContent = '@' + (u.username || '');
   $('me-email').textContent = u.email || '';
+  $('me-email-row').textContent = u.email || '';
   $('me-avatar').textContent = initial(u.displayName || u.username);
   $('del-ts-hint').style.display = cloud.status.twoStep ? '' : 'none';
 }
@@ -1372,6 +1420,7 @@ function renderFriends() {
   $('set-autopublish').checked = !!(state.settings && state.settings.publishToCloud);
 
   const inc = cloud.friends.incoming || [];
+  updateFriendsBadge(inc);
   $('incoming-wrap').style.display = inc.length ? 'block' : 'none';
   $('incoming-list').innerHTML = inc.map((x) => friendRow(x, 'incoming')).join('');
 
@@ -1466,12 +1515,14 @@ async function doSignIn() {
 
 async function doSignUp() {
   authError('');
-  const username = $('su-username').value.trim();
   const displayName = $('su-display').value.trim();
   const email = $('su-email').value.trim();
   const password = $('su-password').value;
-  if (!username || !email || !password) { authError('Username, email and password are required.'); return; }
+  if (!email || !password) { authError('Email and password are required.'); return; }
   if (password.length < 8) { authError('Use at least 8 characters for your password.'); return; }
+  if (password !== $('su-password2').value) { authError('The two passwords don\'t match.'); $('su-password2').focus(); return; }
+  // No username to pick: one is made from the email and can be changed in Settings.
+  const username = '';
   const btn = $('btn-signup'); btn.disabled = true; btn.textContent = 'Creating…';
   const res = await cc('signUp', { email, password, username, displayName });
   btn.disabled = false; btn.textContent = 'Create account';
@@ -1502,7 +1553,7 @@ async function doVerifyCode() {
   const res = await cc('verifySignupCode', { email, code: $('code-input').value });
   btn.disabled = false; btn.textContent = 'Confirm email';
   if (!res.ok) { authError(res.error); $('code-input').select(); return; }
-  $('su-password').value = ''; $('si-password').value = '';
+  $('su-password').value = ''; $('su-password2').value = ''; $('si-password').value = ''; updatePasswordHelp();
   setAuthMode('signin');
   await refreshCloud();
   toast('Your email is confirmed. Welcome to Trexpanda!', 'ok');
@@ -1840,16 +1891,6 @@ async function resendDelete() {
   dlgError('dl-error', res.ok ? 'We sent a new code.' : res.error, res.ok ? 'info' : '');
 }
 
-// -- email changes go through support ----------------------------------------
-function changeEmailViaSupport() {
-  closeSettings();
-  openSupport('report');
-  $('sup-kind').value = 'question';
-  $('sup-title').value = 'Change my account email';
-  $('sup-desc').value = 'Please change the email on my Trexpanda account to: ';
-  $('sup-desc').focus();
-}
-
 // -- usage -------------------------------------------------------------------
 function renderUsage() {
   const t = (state.usage && state.usage.totals) || {};
@@ -1974,7 +2015,6 @@ function maybeShowTour() {
   $('btn-change-password').addEventListener('click', openChangePassword);
   $('pw-save').addEventListener('click', savePassword);
   $('pw-cancel').addEventListener('click', () => closeDialog('dlg-password'));
-  $('btn-change-email').addEventListener('click', changeEmailViaSupport);
   [['ep-news', 'news'], ['ep-monthly', 'monthly'], ['ep-trial', 'trial']].forEach(([id, k]) =>
     $(id).addEventListener('change', () => saveEmailPref(k, $(id))));
   $('btn-code-verify').addEventListener('click', doVerifyCode);
@@ -2012,6 +2052,30 @@ function maybeShowTour() {
 document.querySelectorAll('#auth-panel .authtab').forEach((t) =>
   t.addEventListener('click', () => setAuthMode(t.dataset.auth)));
 $('btn-google').addEventListener('click', doGoogle);
+
+// Password boxes: show/hide eye, strength meter and "passwords match" check.
+document.querySelectorAll('.pw-eye').forEach((b) => b.addEventListener('click', () => {
+  const input = $(b.dataset.eye);
+  const show = input.type === 'password';
+  input.type = show ? 'text' : 'password';
+  b.classList.toggle('on', show);
+  b.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+  b.title = show ? 'Hide password' : 'Show password';
+  input.focus();
+}));
+function updatePasswordHelp() {
+  const pw = $('su-password').value;
+  const s = passwordStrength(pw);
+  const meter = $('su-strength');
+  meter.querySelector('.pw-bar').className = 'pw-bar' + (pw ? ' pw-s' + s.score : '');
+  $('su-strength-text').textContent = pw ? s.label : '';
+  const again = $('su-password2').value;
+  const match = $('su-match');
+  match.className = 'hint' + (again && again === pw ? ' ok' : '');
+  match.textContent = !again ? '' : again === pw ? 'Passwords match.' : 'Passwords don\'t match yet.';
+}
+$('su-password').addEventListener('input', updatePasswordHelp);
+$('su-password2').addEventListener('input', updatePasswordHelp);
 $('btn-google-cancel').addEventListener('click', () => { cc('cancelGoogleSignIn'); });
 $('btn-signin').addEventListener('click', doSignIn);
 $('btn-forgot').addEventListener('click', doForgotPassword);
