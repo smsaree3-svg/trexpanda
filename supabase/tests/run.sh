@@ -33,6 +33,7 @@ run "$root/migrations/20261129_support_center.sql"   # idempotent
 run "$root/migrations/20261028_usage_stats.sql"           # the admin console reads usage counts
 run "$root/migrations/20261212_admin_console.sql"
 run "$root/migrations/20261212_admin_console.sql"    # idempotent
+run "$root/migrations/20261213_support_status.sql"
 run "$root/schema.sql"           # re-running the base files must not undo the hardening
 run "$root/billing.sql"
 out="$(psql -X -q -v ON_ERROR_STOP=1 -d "$db" -f "$here/rls_test.sql" 2>&1)"; echo "$out" | grep -E "ok:|FAIL|PASSED|ERROR"
