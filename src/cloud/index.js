@@ -450,7 +450,8 @@ class CloudService {
     return this.client;
   }
 
-  async signUp({ email, password, username, displayName }) {
+  async signUp({ email, password, username, displayName, ageConfirmed }) {
+    if (!ageConfirmed) throw new Error('Please confirm you\'re 13 or older and agree to the Terms and Privacy Policy.');
     const client = this._requireClient();
     // The sign-up form no longer asks for a username: make one from the email
     // (taken names get a short suffix in _ensureProfile). It can be changed later.
@@ -462,7 +463,9 @@ class CloudService {
     const { data, error } = await client.auth.signUp({
       email,
       password,
-      options: { data: { username: uname, display_name: displayName || uname } },
+      // Keep a record of the age and terms confirmation with the account.
+      options: { data: { username: uname, display_name: displayName || uname,
+        age_confirmed_at: new Date().toISOString(), terms_accepted: 'trexpanda.com/terms.html' } },
     });
     if (error) throw error;
     // If email confirmation is disabled, we get a session immediately and can
