@@ -63,6 +63,9 @@ Maintainer: **Harshil Bansal** (took over from the owner, Amit Roda, Dec 2026). 
 - Before saying a build is ready, confirm its version = VERSION in main and the newest commit of main is in it
   (compare the commit in the draft release notes with `git rev-parse origin/main`), and that the SHA-256 of the file on
   the Desktop matches the release notes.
+- Every new version (test or release) is saved to the person's Desktop (`C:\Users\HARRY CAMBRIDGE\Desktop`) so they can
+  review it first: download the installer from its release, check version, commit and SHA-256, then copy it there with
+  the version in its name. Move older Trexpanda installers on the Desktop into `Desktop\Old builds`.
 - Never edit or build from old folders, Desktop copies or downloaded installers.
 - Add each release to the release log `RELEASES.md` (version, date, what changed).
 - Release rule: nothing reaches users (a `v*` tag, a published release) until the person has tested it on their PC and
