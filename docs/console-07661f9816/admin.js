@@ -67,12 +67,27 @@
     if (!r.ok) throw new Error(j.error_description || j.msg || j.message || 'Sign-in failed.');
     return j;
   }
-  function keep(j) {
+  // fresh = a new sign-in (password or reset code). It starts the 12-hour clock; refreshes and two-step keep it.
+  function keep(j, fresh) {
     save({ access_token: j.access_token, refresh_token: j.refresh_token, expires_at: Date.now() + (j.expires_in || 3600) * 1000,
-           email: (j.user && j.user.email) || (session && session.email) });
+           email: (j.user && j.user.email) || (session && session.email),
+           signed_in_at: (!fresh && session && session.signed_in_at) || Date.now() });
   }
+  // Admins are signed out 12 hours after they signed in, even with the tab left open.
+  var MAX_SESSION_MS = 12 * 60 * 60 * 1000;
+  function timedOut() { return !!session && !(session.signed_in_at && Date.now() - session.signed_in_at < MAX_SESSION_MS); }
+  function checkTimeout() {
+    if (!timedOut()) return false;
+    var old = session;
+    // Revoke the refresh token on the server so the old session can't be reused.
+    fetch(URL_ + '/auth/v1/logout', { method: 'POST', headers: { apikey: KEY, Authorization: 'Bearer ' + old.access_token } }).catch(function () {});
+    signOut(); say('m-signin', 'You were signed out because 12 hours passed. Please sign in again.');
+    return true;
+  }
+  setInterval(checkTimeout, 60000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) checkTimeout(); });
   async function token() {
-    if (!session) throw new Error('Please sign in again.');
+    if (!session || checkTimeout()) throw new Error('Please sign in again.');
     if (Date.now() > session.expires_at - 60000) {
       try {
         var r = await fetch(URL_ + '/auth/v1/token?grant_type=refresh_token', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: KEY }, body: JSON.stringify({ refresh_token: session.refresh_token }) });
@@ -120,7 +135,7 @@
   $('f-signin').onsubmit = async function (e) {
     e.preventDefault(); say('m-signin', 'Signing in…');
     try {
-      keep(await authCall('token?grant_type=password', { email: $('in-email').value.trim(), password: $('in-pass').value }));
+      keep(await authCall('token?grant_type=password', { email: $('in-email').value.trim(), password: $('in-pass').value }), true);
       $('in-pass').value = ''; say('m-signin', ''); await route();
     } catch (err) { say('m-signin', err.message, 'bad'); }
   };
@@ -140,7 +155,7 @@
     var pass = $('in-reset-pass').value;
     if (pass.length < 8) return say('m-reset', 'Use at least 8 characters.', 'bad');
     try {
-      keep(await authCall('verify', { type: 'recovery', email: $('reset-email').textContent, token: $('in-reset-code').value.trim() }));
+      keep(await authCall('verify', { type: 'recovery', email: $('reset-email').textContent, token: $('in-reset-code').value.trim() }), true);
     } catch (err) { return say('m-reset', /invalid|expired/i.test(err.message) ? 'That code didn\'t work or has expired. Ask for a new one.' : err.message, 'bad'); }
     $('in-reset-code').value = ''; $('in-reset-pass').value = '';
     try { await setPassword(pass); toast('Password changed'); await route(); }
@@ -946,5 +961,5 @@
     try { draw(await rpc('admin_list_admins')); } catch (e) { fail(el, e); }
   };
 
-  route();
+  if (!checkTimeout()) route();
 })();
