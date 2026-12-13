@@ -939,7 +939,8 @@ function sanitizeHtml(html) {
     const text = cb.getData('text/plain');
     e.preventDefault();
     if (html) {
-      document.execCommand('insertHTML', false, sanitizeHtml(html));
+      // Copied from another app: drop its layout (empty blocks, margins, heights).
+      document.execCommand('insertHTML', false, window.HtmlTidy.tidyHtml(sanitizeHtml(html)));
     } else if (text != null) {
       document.execCommand('insertText', false, text);
     }
@@ -2035,9 +2036,11 @@ window.api.onPrefillSnippet(async (p) => {
   if (tab && !tab.classList.contains('active')) tab.click();
   openEditor(-1);
   if (!$('modal').classList.contains('show')) return; // no access yet: account tab is showing
-  const html = p && p.html ? sanitizeHtml(p.html) : '';
+  // Text copied from chat/mail apps carries their layout (empty blocks, margins):
+  // tidy it so no blank gap sits above the text.
+  const html = p && p.html ? window.HtmlTidy.tidyHtml(sanitizeHtml(p.html)) : '';
   if (html && html.replace(/<[^>]*>/g, '').trim()) $('edit-repl').innerHTML = html;
-  else if (p && p.text) $('edit-repl').innerHTML = textToHtml(p.text);
+  else if (p && p.text) $('edit-repl').innerHTML = textToHtml(window.HtmlTidy.trimText(p.text));
   if (p && p.attachment && p.attachment.data) { editAttachment = p.attachment; renderAttachment(); }
   if (p && p.hint) editMsg(p.hint);
   $('edit-trigger').focus();

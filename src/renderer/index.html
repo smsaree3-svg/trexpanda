@@ -347,6 +347,8 @@
   .rt-editor img { max-width: 100%; border-radius: 6px; }
   .rt-editor a { color: var(--accent-2); }
   .rt-editor ul, .rt-editor ol { margin: 6px 0; padding-left: 22px; }
+  .rt-editor p { margin: 0 0 8px; }
+  .rt-editor > :first-child { margin-top: 0; }
 
   footer.app-footer { display: none; }
 
@@ -1545,6 +1547,7 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="usage-range.js"></script>
+<script src="html-tidy.js"></script>
 <script src="renderer.js"></script>
 <script src="support.js"></script>
 </body>
