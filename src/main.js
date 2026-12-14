@@ -15,6 +15,7 @@ const selection = require('./selection');
 const shellInt = require('./shell-integration');
 const inject = require('./inject');
 const { SuggestNav, isNavKey, registerNavBindings, NAV_ACCELERATORS } = require('./suggest-nav');
+const { shouldSuggest, enterPicks } = require('./trigger-rules');
 const { CaretLocator, placePopup } = require('./caret');
 const { fetchTeamLibrary, writeTeamLibrary } = require('./sync');
 const { CloudService } = require('./cloud');
@@ -775,7 +776,8 @@ async function showSuggest(sugg) {
   positionSuggest(sugg.items.length);
   const active = suggestNav.set(sugg.token, sugg.items);
   registerNavKeys();
-  suggestWin.webContents.send('suggest-data', Object.assign({}, sugg, { active, keyboard: navKeysActive }));
+  syncEnterKey();
+  suggestWin.webContents.send('suggest-data', Object.assign({}, sugg, { active, keyboard: navKeysActive, enter: enterActive() }));
   const wasVisible = suggestWin.isVisible();
   if (!wasVisible) suggestWin.showInactive(); // show WITHOUT focusing
   if (!wasVisible) popupDiag('show', { rows: sugg.items.length, anchor: !!suggestAnchor });
@@ -811,7 +813,35 @@ function hideSuggest() {
 }
 
 function sendActive() {
-  if (suggestWin && !suggestWin.isDestroyed()) suggestWin.webContents.send('suggest-active', suggestNav.index);
+  syncEnterKey(); // an arrow press makes Enter a deliberate pick
+  if (suggestWin && !suggestWin.isDestroyed()) suggestWin.webContents.send('suggest-active', suggestNav.index, { enter: enterActive() });
+}
+
+function pickHighlighted() {
+  const it = suggestNav.current();
+  if (it) insertSuggestion(it.trigger); else hideSuggest();
+}
+
+function enterActive() { return navKeysActive && navKeysRegistered.has('Enter'); }
+
+/**
+ * Enter is only ours when the pick is deliberate (two or more characters typed,
+ * or an arrow pressed); see enterPicks in trigger-rules.js. Otherwise Enter is
+ * left to the app, so "Dear Joey," + Enter makes a new line and the typing hook
+ * closes the popup. Tab and a click always insert.
+ */
+function syncEnterKey() {
+  if (!navKeysActive) return;
+  const want = enterPicks(suggestNav.token, suggestNav.moved);
+  const have = navKeysRegistered.has('Enter');
+  if (want && !have) {
+    let ok = false;
+    try { ok = globalShortcut.register('Enter', pickHighlighted); } catch (_) { ok = false; }
+    if (ok) { navKeysRegistered = new Set(navKeysRegistered); navKeysRegistered.add('Enter'); }
+  } else if (!want && have) {
+    try { globalShortcut.unregister('Enter'); } catch (_) {}
+    navKeysRegistered = new Set(navKeysRegistered); navKeysRegistered.delete('Enter');
+  }
 }
 
 /**
@@ -826,10 +856,8 @@ function registerNavKeys() {
   const bindings = [
     [NAV_ACCELERATORS.up, () => { suggestNav.move(-1); sendActive(); }],
     [NAV_ACCELERATORS.down, () => { suggestNav.move(1); sendActive(); }],
-    ...NAV_ACCELERATORS.pick.map((acc) => [acc, () => {
-      const it = suggestNav.current();
-      if (it) insertSuggestion(it.trigger); else hideSuggest();
-    }]),
+    // Enter is added separately by syncEnterKey(), only when the pick is deliberate.
+    ...NAV_ACCELERATORS.pick.filter((acc) => acc !== 'Enter').map((acc) => [acc, pickHighlighted]),
     [NAV_ACCELERATORS.close, () => { expander.reset(); hideSuggest(); }],
   ];
   const r = registerNavBindings(bindings,
@@ -847,14 +875,7 @@ function unregisterNavKeys() {
   navKeysRegistered = new Set();
 }
 
-/** Only pop up for a token that begins a trigger and reads like one. */
-function shouldSuggest(token) {
-  if (!token) return false;
-  // Symbol-prefixed triggers (the recommended style) show from the first char;
-  // plain-word triggers show after 2 characters to avoid noise while writing.
-  const startsWithSymbol = /^[^\p{L}\p{N}\s]/u.test(token);
-  return token.length >= (startsWithSymbol ? 1 : 2);
-}
+// shouldSuggest (when the popup may open) lives in trigger-rules.js.
 
 // ---------------------------------------------------------------------------
 // Fill-in fields prompt

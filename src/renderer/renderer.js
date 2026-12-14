@@ -534,9 +534,25 @@ function onAttachFile(file) {
   reader.readAsDataURL(file);
 }
 
+// Punctuation that ends words in normal writing: kept in step with
+// WRITING_PUNCTUATION in src/trigger-rules.js (test/trigger-rules.test.js checks).
+const WRITING_PUNCTUATION = ',.!?\'")]}…';
+
 async function saveSnippet() {
   const trigger = $('edit-trigger').value.trim();
   if (!trigger) { $('edit-trigger').focus(); return; }
+  // Same rule as src/trigger-rules.js (triggerProblem): a new trigger can't start
+  // with punctuation that ends words in normal writing ("Dear Joey," + Enter used
+  // to insert a ",,," snippet). An existing one may still be saved unchanged.
+  const priorTrigger = editIndex >= 0 && editId
+    ? (((state.personal || []).find((p) => p && p.id === editId)) || {}).trigger
+    : (editIndex >= 0 && state.personal[editIndex] ? state.personal[editIndex].trigger : '');
+  if (WRITING_PUNCTUATION.includes(trigger[0]) && trigger !== String(priorTrigger || '').trim()) {
+    const rest = trigger.replace(/^[^\p{L}\p{N}]+/u, '');
+    toast('A trigger can\'t start with ' + trigger[0] + ' because it is part of normal writing. Start it with ; or / instead, like ;' + (rest || 'addr') + '.', 'bad');
+    $('edit-trigger').focus();
+    return;
+  }
   const editor = $('edit-repl');
   const html = sanitizeHtml(editor.innerHTML);
   const text = editor.innerText; // plain-text fallback (preserves line breaks)

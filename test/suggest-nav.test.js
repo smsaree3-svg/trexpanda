@@ -35,9 +35,9 @@ test('works for any prefix symbol, not just "/"', () => {
     for (const ch of typed) eng.onChar(ch);
     assert.deepStrictEqual(eng.suggestions(50).items.map((i) => i.trigger), want, typed);
   }
-  // main.js shows the popup from the first character for any symbol-led token.
-  const main = fs.readFileSync(path.join(__dirname, '../src/main.js'), 'utf8');
-  assert(main.includes('const startsWithSymbol = /^[^\\p{L}\\p{N}\\s]/u.test(token);'));
+  // The popup opens from the first character for a deliberate prefix symbol.
+  const { shouldSuggest } = require('../src/trigger-rules');
+  for (const t of [';', '/', ':', '#']) assert.strictEqual(shouldSuggest(t), true, t);
 });
 
 test('more than six matches are all available to scroll through', () => {
@@ -140,7 +140,7 @@ test('popup page and bridge support the highlighted row', () => {
   const html = fs.readFileSync(path.join(__dirname, '../src/renderer/suggest.html'), 'utf8');
   const pre = fs.readFileSync(path.join(__dirname, '../src/suggest-preload.js'), 'utf8');
   assert(html.includes('id="list"') && html.includes('id="foot"'));
-  assert(html.includes('window.suggest.onActive(setActive)'));
+  assert(html.includes('window.suggest.onActive((i, extra) => { setActive(i);'));
   assert(pre.includes("'suggest-active'") && pre.includes("'suggest-hover'"));
 });
 
