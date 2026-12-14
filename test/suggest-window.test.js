@@ -20,13 +20,19 @@ test('popup is rebuilt after sleep, unlock and screen changes', () => {
     "screen.on('display-removed'", "screen.on('display-metrics-changed'"]) assert.ok(main.includes(ev + ', resetSuggestWindow)'), ev);
 });
 test('popup is rebuilt when the graphics process restarts', () => {
-  assert.match(main, /d\.type === 'GPU'\) resetSuggestWindow\(\)/);
+  assert.match(main, /d\.type === 'GPU'\)[^\n]*resetSuggestWindow\(\)/);
 });
 test('the watcher is started when the app is ready', () => {
   assert.match(main, /app\.whenReady\(\)\.then\(\(\) => \{\s*watchSuggestWindowHealth\(\);/);
 });
 test('an old window closing never clears the new one', () => {
   assert.match(main, /win\.on\('closed', \(\) => \{ if \(suggestWin === win\) suggestWin = null; \}\)/);
+});
+test('popup diagnostics never log typed or snippet text', () => {
+  const fn = (main.match(/function popupDiag[\s\S]*?\n\}\n/) || [''])[0];
+  assert.ok(fn, 'popupDiag exists');
+  assert.ok(!/token|items\b|trigger|replacement|text/.test(fn.replace(/typed or snippet text/, '')), 'no text fields');
+  assert.match(main, /popupDiag\('show', \{ rows: sugg\.items\.length, anchor: !!suggestAnchor \}\)/);
 });
 console.log(`Suggest window: ${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

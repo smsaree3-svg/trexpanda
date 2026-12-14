@@ -695,7 +695,7 @@ function watchSuggestWindowHealth() {
     screen.on('display-removed', resetSuggestWindow);
     screen.on('display-metrics-changed', resetSuggestWindow);
   } catch (_) {}
-  app.on('child-process-gone', (_e, d) => { if (d && d.type === 'GPU') resetSuggestWindow(); });
+  app.on('child-process-gone', (_e, d) => { if (d && d.type === 'GPU') { popupDiag('gpu-gone', { reason: d.reason }); resetSuggestWindow(); } });
 }
 
 function createSuggestWindow() {
@@ -728,7 +728,9 @@ function createSuggestWindow() {
   suggestWin.loadFile(path.join(__dirname, 'renderer', 'suggest.html'));
   const win = suggestWin;
   win.on('closed', () => { if (suggestWin === win) suggestWin = null; });
-  win.webContents.on('render-process-gone', () => { if (suggestWin === win) resetSuggestWindow(); });
+  win.webContents.on('render-process-gone', (_e, d) => { popupDiag('popup-gone', { reason: d && d.reason }); if (suggestWin === win) resetSuggestWindow(); });
+  win.webContents.on('did-fail-load', (_e, code) => popupDiag('popup-load-failed', { code }));
+  win.webContents.on('preload-error', () => popupDiag('popup-preload-error'));
   return suggestWin;
 }
 
@@ -774,7 +776,30 @@ async function showSuggest(sugg) {
   const active = suggestNav.set(sugg.token, sugg.items);
   registerNavKeys();
   suggestWin.webContents.send('suggest-data', Object.assign({}, sugg, { active, keyboard: navKeysActive }));
-  if (!suggestWin.isVisible()) suggestWin.showInactive(); // show WITHOUT focusing
+  const wasVisible = suggestWin.isVisible();
+  if (!wasVisible) suggestWin.showInactive(); // show WITHOUT focusing
+  if (!wasVisible) popupDiag('show', { rows: sugg.items.length, anchor: !!suggestAnchor });
+}
+
+// Popup diagnostics: one line per popup open, written to popup-diag.log in the
+// app data folder (removed on uninstall). Never contains typed or snippet text:
+// only counts, window bounds, display info and window state.
+function popupDiag(event, extra) {
+  try {
+    const w = suggestWin && !suggestWin.isDestroyed() ? suggestWin : null;
+    const b = w ? w.getBounds() : null;
+    let disp = null;
+    if (b) { try { const d = screen.getDisplayMatching(b); disp = { id: d.id, scale: d.scaleFactor, area: d.workArea }; } catch (_) {} }
+    const line = JSON.stringify(Object.assign({
+      t: new Date().toISOString(), event, bounds: b, display: disp,
+      visible: w ? w.isVisible() : null, crashed: w ? w.webContents.isCrashed() : null,
+      loading: w ? w.webContents.isLoading() : null, opacity: w ? w.getOpacity() : null,
+      gpu: (() => { try { return app.getGPUFeatureStatus().gpu_compositing; } catch (_) { return null; } })(),
+    }, extra || {})) + '\n';
+    const file = path.join(app.getPath('userData'), 'popup-diag.log');
+    try { if (fs.statSync(file).size > 200 * 1024) fs.writeFileSync(file, ''); } catch (_) {}
+    fs.appendFileSync(file, line);
+  } catch (_) {}
 }
 
 function hideSuggest() {
