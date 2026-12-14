@@ -674,7 +674,32 @@ function scheduleSync() {
 // with the arrow keys.
 const SUGGEST = { width: 440, rowH: 50, headH: 32, footH: 26, pad: 10, maxRows: 6, maxItems: 50 };
 
+// The popup is a transparent window. After sleep, a screen being added or
+// removed, or a restart of the graphics process, Windows can leave such a
+// window drawing nothing: it "shows" but stays invisible, so the popup seems
+// gone until the app restarts (seen on 0.3.27 overnight). Throw it away at those
+// moments; the next keystroke builds a fresh one.
+function resetSuggestWindow() {
+  hideSuggest();
+  if (suggestWin && !suggestWin.isDestroyed()) { try { suggestWin.destroy(); } catch (_) {} }
+  suggestWin = null;
+}
+
+function watchSuggestWindowHealth() {
+  try {
+    powerMonitor.on('resume', resetSuggestWindow);
+    powerMonitor.on('unlock-screen', resetSuggestWindow);
+  } catch (_) {}
+  try {
+    screen.on('display-added', resetSuggestWindow);
+    screen.on('display-removed', resetSuggestWindow);
+    screen.on('display-metrics-changed', resetSuggestWindow);
+  } catch (_) {}
+  app.on('child-process-gone', (_e, d) => { if (d && d.type === 'GPU') resetSuggestWindow(); });
+}
+
 function createSuggestWindow() {
+  if (suggestWin && !suggestWin.isDestroyed() && suggestWin.webContents.isCrashed()) resetSuggestWindow();
   if (suggestWin && !suggestWin.isDestroyed()) return suggestWin;
   suggestWin = new BrowserWindow({
     width: SUGGEST.width,
@@ -701,7 +726,9 @@ function createSuggestWindow() {
   suggestWin.setAlwaysOnTop(true, 'screen-saver');
   try { suggestWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true }); } catch (_) {}
   suggestWin.loadFile(path.join(__dirname, 'renderer', 'suggest.html'));
-  suggestWin.on('closed', () => { suggestWin = null; });
+  const win = suggestWin;
+  win.on('closed', () => { if (suggestWin === win) suggestWin = null; });
+  win.webContents.on('render-process-gone', () => { if (suggestWin === win) resetSuggestWindow(); });
   return suggestWin;
 }
 
@@ -1587,6 +1614,7 @@ if (!gotLock) {
   });
 
   app.whenReady().then(() => {
+    watchSuggestWindowHealth();
     initStore();
     applyTheme(store.getSettings().theme);
     try { buildAppMenu(); } catch (err) { console.error('Menu failed:', err); }
