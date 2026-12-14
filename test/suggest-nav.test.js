@@ -5,7 +5,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const { Expander } = require('../src/expander');
-const { SuggestNav, isNavKey, NAV_KEYCODES, NAV_ACCELERATORS } = require('../src/suggest-nav');
+const { SuggestNav, isNavKey, registerNavBindings, NAV_KEYCODES, NAV_ACCELERATORS } = require('../src/suggest-nav');
 
 let passed = 0;
 function test(name, fn) {
@@ -103,8 +103,37 @@ test('main process registers the popup keys only while it is open', () => {
   assert.deepStrictEqual(NAV_ACCELERATORS, { up: 'Up', down: 'Down', pick: ['Enter', 'Tab'], close: 'Escape' });
   assert(/function showSuggest[\s\S]*?registerNavKeys\(\)/.test(main), 'showSuggest registers the keys');
   assert(/function hideSuggest\(\) \{[^}]*?unregisterNavKeys\(\)/.test(main), 'hideSuggest releases the keys');
-  assert(/navKeysActive && isNavKey\(e\.keycode, shiftDown\)/.test(main), 'onKeyDown leaves popup keys alone');
+  assert(/navKeysActive && isNavKey\(e\.keycode, shiftDown, navKeysRegistered\)/.test(main), 'onKeyDown leaves only the popup keys we own alone');
   assert(main.includes("ipcMain.on('suggest-hover'"), 'hover IPC handled');
+});
+
+test('a key another program holds (Escape) no longer switches keyboard picking off', () => {
+  const noop = () => {};
+  const binds = [['Up', noop], ['Down', noop], ['Enter', noop], ['Tab', noop], ['Escape', noop]];
+  const freed = [];
+  const r = registerNavBindings(binds, (acc) => acc !== 'Escape', (acc) => freed.push(acc));
+  assert.strictEqual(r.active, true);
+  assert.deepStrictEqual([...r.registered], ['Up', 'Down', 'Enter', 'Tab']);
+  assert.deepStrictEqual(freed, []);
+  // Escape not owned: its keydown goes to the typing hook, which closes the popup
+  assert.strictEqual(isNavKey(NAV_KEYCODES.Escape, false, r.registered), false);
+  assert.strictEqual(isNavKey(NAV_KEYCODES.ArrowDown, false, r.registered), true);
+  assert.strictEqual(isNavKey(NAV_KEYCODES.NumpadEnter, false, r.registered), true);
+});
+
+test('without Up, Down or Enter, keyboard picking stays off and nothing stays registered', () => {
+  const noop = () => {};
+  const binds = [['Up', noop], ['Down', noop], ['Enter', noop], ['Tab', noop], ['Escape', noop]];
+  const freed = [];
+  const r = registerNavBindings(binds, (acc) => acc !== 'Down', (acc) => freed.push(acc));
+  assert.strictEqual(r.active, false);
+  assert.strictEqual(r.missing, 'Down');
+  assert.deepStrictEqual(freed, ['Up']);
+});
+
+test('updates follow the release channel even in test builds (0.3.27-test.N)', () => {
+  const main = fs.readFileSync(path.join(__dirname, '../src/main.js'), 'utf8');
+  assert((main.match(/autoUpdater\.allowPrerelease = false/g) || []).length >= 2);
 });
 
 test('popup page and bridge support the highlighted row', () => {

@@ -14,7 +14,7 @@ const { charFor, isShortcutChord, K, CAPS_LOCK } = require('./keymap');
 const selection = require('./selection');
 const shellInt = require('./shell-integration');
 const inject = require('./inject');
-const { SuggestNav, isNavKey, NAV_ACCELERATORS } = require('./suggest-nav');
+const { SuggestNav, isNavKey, registerNavBindings, NAV_ACCELERATORS } = require('./suggest-nav');
 const { CaretLocator, placePopup } = require('./caret');
 const { fetchTeamLibrary, writeTeamLibrary } = require('./sync');
 const { CloudService } = require('./cloud');
@@ -38,6 +38,7 @@ const caret = new CaretLocator(); // where the text cursor is (Windows)
 let suggestAnchor = null; // caret rect (DIPs) the open popup is anchored to
 let suggestSeq = 0;       // bumps on every show/hide so a stale caret lookup is dropped
 let navKeysActive = false; // Up/Down/Enter/Tab/Esc are routed to the popup
+let navKeysRegistered = new Set(); // the popup keys we actually own right now
 let fillWin = null;    // fill-in fields prompt (modal-ish, focusable)
 let fillResolve = null; // resolver for the in-flight fill prompt, if any
 let cloud = null;
@@ -330,7 +331,7 @@ async function onKeyDown(e) {
   // While the popup is open, Up/Down/Enter/Tab/Esc belong to it: the global
   // shortcuts registered in registerNavKeys() handle them (and stop them from
   // reaching the app). Don't treat them as a context break here.
-  if (navKeysActive && isNavKey(e.keycode, shiftDown)) return;
+  if (navKeysActive && isNavKey(e.keycode, shiftDown, navKeysRegistered)) return;
 
   // Keys that break/adjust the typing context.
   if (e.keycode === K.Backspace) { expander.onBackspace(); refreshSuggestions(settings); return; }
@@ -673,7 +674,32 @@ function scheduleSync() {
 // with the arrow keys.
 const SUGGEST = { width: 440, rowH: 50, headH: 32, footH: 26, pad: 10, maxRows: 6, maxItems: 50 };
 
+// The popup is a transparent window. After sleep, a screen being added or
+// removed, or a restart of the graphics process, Windows can leave such a
+// window drawing nothing: it "shows" but stays invisible, so the popup seems
+// gone until the app restarts (seen on 0.3.27 overnight). Throw it away at those
+// moments; the next keystroke builds a fresh one.
+function resetSuggestWindow() {
+  hideSuggest();
+  if (suggestWin && !suggestWin.isDestroyed()) { try { suggestWin.destroy(); } catch (_) {} }
+  suggestWin = null;
+}
+
+function watchSuggestWindowHealth() {
+  try {
+    powerMonitor.on('resume', resetSuggestWindow);
+    powerMonitor.on('unlock-screen', resetSuggestWindow);
+  } catch (_) {}
+  try {
+    screen.on('display-added', resetSuggestWindow);
+    screen.on('display-removed', resetSuggestWindow);
+    screen.on('display-metrics-changed', resetSuggestWindow);
+  } catch (_) {}
+  app.on('child-process-gone', (_e, d) => { if (d && d.type === 'GPU') { popupDiag('gpu-gone', { reason: d.reason }); resetSuggestWindow(); } });
+}
+
 function createSuggestWindow() {
+  if (suggestWin && !suggestWin.isDestroyed() && suggestWin.webContents.isCrashed()) resetSuggestWindow();
   if (suggestWin && !suggestWin.isDestroyed()) return suggestWin;
   suggestWin = new BrowserWindow({
     width: SUGGEST.width,
@@ -700,7 +726,11 @@ function createSuggestWindow() {
   suggestWin.setAlwaysOnTop(true, 'screen-saver');
   try { suggestWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true }); } catch (_) {}
   suggestWin.loadFile(path.join(__dirname, 'renderer', 'suggest.html'));
-  suggestWin.on('closed', () => { suggestWin = null; });
+  const win = suggestWin;
+  win.on('closed', () => { if (suggestWin === win) suggestWin = null; });
+  win.webContents.on('render-process-gone', (_e, d) => { popupDiag('popup-gone', { reason: d && d.reason }); if (suggestWin === win) resetSuggestWindow(); });
+  win.webContents.on('did-fail-load', (_e, code) => popupDiag('popup-load-failed', { code }));
+  win.webContents.on('preload-error', () => popupDiag('popup-preload-error'));
   return suggestWin;
 }
 
@@ -746,7 +776,30 @@ async function showSuggest(sugg) {
   const active = suggestNav.set(sugg.token, sugg.items);
   registerNavKeys();
   suggestWin.webContents.send('suggest-data', Object.assign({}, sugg, { active, keyboard: navKeysActive }));
-  if (!suggestWin.isVisible()) suggestWin.showInactive(); // show WITHOUT focusing
+  const wasVisible = suggestWin.isVisible();
+  if (!wasVisible) suggestWin.showInactive(); // show WITHOUT focusing
+  if (!wasVisible) popupDiag('show', { rows: sugg.items.length, anchor: !!suggestAnchor });
+}
+
+// Popup diagnostics: one line per popup open, written to popup-diag.log in the
+// app data folder (removed on uninstall). Never contains typed or snippet text:
+// only counts, window bounds, display info and window state.
+function popupDiag(event, extra) {
+  try {
+    const w = suggestWin && !suggestWin.isDestroyed() ? suggestWin : null;
+    const b = w ? w.getBounds() : null;
+    let disp = null;
+    if (b) { try { const d = screen.getDisplayMatching(b); disp = { id: d.id, scale: d.scaleFactor, area: d.workArea }; } catch (_) {} }
+    const line = JSON.stringify(Object.assign({
+      t: new Date().toISOString(), event, bounds: b, display: disp,
+      visible: w ? w.isVisible() : null, crashed: w ? w.webContents.isCrashed() : null,
+      loading: w ? w.webContents.isLoading() : null, opacity: w ? w.getOpacity() : null,
+      gpu: (() => { try { return app.getGPUFeatureStatus().gpu_compositing; } catch (_) { return null; } })(),
+    }, extra || {})) + '\n';
+    const file = path.join(app.getPath('userData'), 'popup-diag.log');
+    try { if (fs.statSync(file).size > 200 * 1024) fs.writeFileSync(file, ''); } catch (_) {}
+    fs.appendFileSync(file, line);
+  } catch (_) {}
 }
 
 function hideSuggest() {
@@ -773,31 +826,25 @@ function registerNavKeys() {
   const bindings = [
     [NAV_ACCELERATORS.up, () => { suggestNav.move(-1); sendActive(); }],
     [NAV_ACCELERATORS.down, () => { suggestNav.move(1); sendActive(); }],
-    [NAV_ACCELERATORS.close, () => { expander.reset(); hideSuggest(); }],
     ...NAV_ACCELERATORS.pick.map((acc) => [acc, () => {
       const it = suggestNav.current();
       if (it) insertSuggestion(it.trigger); else hideSuggest();
     }]),
+    [NAV_ACCELERATORS.close, () => { expander.reset(); hideSuggest(); }],
   ];
-  const done = [];
-  try {
-    for (const [acc, fn] of bindings) {
-      if (!globalShortcut.register(acc, fn)) throw new Error('Could not register ' + acc);
-      done.push(acc);
-    }
-    navKeysActive = true;
-  } catch (err) {
-    for (const acc of done) { try { globalShortcut.unregister(acc); } catch (_) {} }
-    navKeysActive = false;
-    console.warn('Suggestion keyboard navigation unavailable:', err && err.message);
-  }
+  const r = registerNavBindings(bindings,
+    (acc, fn) => globalShortcut.register(acc, fn),
+    (acc) => globalShortcut.unregister(acc));
+  navKeysActive = r.active;
+  navKeysRegistered = r.registered;
+  if (!r.active) console.warn('Suggestion keyboard navigation unavailable: could not register', r.missing);
 }
 
 function unregisterNavKeys() {
   if (!navKeysActive) return;
   navKeysActive = false;
-  const accs = [NAV_ACCELERATORS.up, NAV_ACCELERATORS.down, NAV_ACCELERATORS.close, ...NAV_ACCELERATORS.pick];
-  for (const acc of accs) { try { globalShortcut.unregister(acc); } catch (_) {} }
+  for (const acc of navKeysRegistered) { try { globalShortcut.unregister(acc); } catch (_) {} }
+  navKeysRegistered = new Set();
 }
 
 /** Only pop up for a token that begins a trigger and reads like one. */
@@ -1181,6 +1228,7 @@ async function checkForUpdatesNow() {
   try { ({ autoUpdater } = require('electron-updater')); } catch (_) {
     return { status: 'unavailable', current, message: 'Updating is not available in this copy. Download the latest version from trexpanda.com.' };
   }
+  autoUpdater.allowPrerelease = false; // see applyAutoUpdateSetting
   try {
     updateCheckInFlight = updateCheckInFlight || autoUpdater.checkForUpdates();
     const r = await updateCheckInFlight;
@@ -1216,6 +1264,10 @@ function applyAutoUpdateSetting() {
     const o = autoUpdate.updaterOptions(autoUpdate.autoUpdateEnabled(store.getSettings()), autoUpdate.canInstallSilently(process.execPath));
     autoUpdater.autoDownload = o.autoDownload;
     autoUpdater.autoInstallOnAppQuit = o.autoInstallOnAppQuit;
+    // Test builds are versioned 0.3.27-test.N. electron-updater then looks for a
+    // "test" channel that releases never have, and every check failed ("Could
+    // not check for updates"). Always follow the normal release channel.
+    autoUpdater.allowPrerelease = false;
   } catch (_) {}
 }
 
@@ -1587,6 +1639,7 @@ if (!gotLock) {
   });
 
   app.whenReady().then(() => {
+    watchSuggestWindowHealth();
     initStore();
     applyTheme(store.getSettings().theme);
     try { buildAppMenu(); } catch (err) { console.error('Menu failed:', err); }
