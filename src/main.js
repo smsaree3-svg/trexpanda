@@ -1127,11 +1127,17 @@ function applyCreateHotkey() {
 }
 
 function trayIcon() {
-  // Load the branded tray/menubar icon; fall back to a tiny transparent image
-  // if the asset is missing so the app still runs.
-  const p = path.join(__dirname, '..', 'assets', 'tray.png');
+  // Windows: the full-colour panda in the taskbar tray. macOS: a one-colour
+  // "template" image, so the menu bar draws it like the system icons (black on a
+  // light bar, white on a dark one). The @2x file is picked up automatically.
+  // Fall back to a tiny transparent image if the asset is missing.
+  const isMac = process.platform === 'darwin';
+  const p = path.join(__dirname, '..', 'assets', isMac ? 'trayTemplate.png' : 'tray.png');
   const img = nativeImage.createFromPath(p);
-  if (!img.isEmpty()) return img;
+  if (!img.isEmpty()) {
+    if (isMac) img.setTemplateImage(true);
+    return img;
+  }
   return nativeImage.createFromDataURL(
     'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
   );
