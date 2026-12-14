@@ -56,6 +56,13 @@
         Goto trexCloseLoop
       ${endIf}
       MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(appCannotBeClosed)" /SD IDCANCEL IDRETRY trexCloseLoop
+      ; Giving up. During an automatic update the app has already closed itself
+      ; for the update, so start the current version again (hidden in the tray)
+      ; instead of leaving the user with no Trexpanda until they notice.
+      ${if} $trexUpdating == 1
+      ${andIf} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+        Exec '"$INSTDIR\${APP_EXECUTABLE_FILENAME}" --hidden'
+      ${endIf}
       Quit
     ${endIf}
 

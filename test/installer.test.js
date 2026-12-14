@@ -91,5 +91,9 @@ test('the app keeps its session in the app data folder (so uninstall removes it)
   assert.ok(!/setPath\('userData'/.test(main), 'userData must stay the default folder');
 });
 
+test('an automatic update that gives up starts the current version again', () => {
+  assert.match(nsh, /IDRETRY trexCloseLoop\s*\n(?:\s*;[^\n]*\n)*\s*\$\{if\} \$trexUpdating == 1\s*\n\s*\$\{andIf\} \$\{FileExists\} "\$INSTDIR\\\$\{APP_EXECUTABLE_FILENAME\}"\s*\n\s*Exec '"\$INSTDIR\\\$\{APP_EXECUTABLE_FILENAME\}" --hidden'/);
+});
+
 console.log(`Installer: ${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);
