@@ -31,6 +31,7 @@ class SuggestNav {
     this.token = '';
     this.items = [];
     this.index = 0;
+    this.moved = false; // the user moved the highlight with the arrow keys
   }
 
   /**
@@ -46,6 +47,7 @@ class SuggestNav {
       const keep = list.findIndex((it) => it && it.trigger === prev.trigger);
       if (keep !== -1) index = keep;
     }
+    if (token !== this.token) this.moved = false; // a new token starts undecided
     this.token = token || '';
     this.items = list;
     this.index = list.length ? index : 0;
@@ -56,6 +58,7 @@ class SuggestNav {
   move(delta) {
     const n = this.items.length;
     if (!n) return 0;
+    this.moved = true;
     this.index = (((this.index + delta) % n) + n) % n;
     return this.index;
   }
@@ -75,6 +78,7 @@ class SuggestNav {
     this.token = '';
     this.items = [];
     this.index = 0;
+    this.moved = false;
   }
 }
 

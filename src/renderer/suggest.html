@@ -101,12 +101,20 @@
     else if (top + ROW_H > list.scrollTop + list.clientHeight) list.scrollTop = top + ROW_H - list.clientHeight;
   }
 
+  // Enter only inserts once the pick is deliberate (2+ characters typed or an
+  // arrow pressed); before that it starts a new line, so the hint says Tab.
+  let keyboardOn = false;
+  function footer(keyboard, enter) {
+    keyboardOn = !!keyboard;
+    $('foot').innerHTML = keyboard
+      ? '<span><kbd>↑</kbd><kbd>↓</kbd>choose</span><span><kbd>' + (enter ? 'Enter' : 'Tab') + '</kbd>insert</span><span><kbd>Esc</kbd>close</span>'
+      : '<span>Click a snippet to insert it</span>';
+  }
+
   function render(data) {
     const token = data.token || '';
     const items = data.items || [];
-    $('foot').innerHTML = data.keyboard
-      ? '<span><kbd>↑</kbd><kbd>↓</kbd>choose</span><span><kbd>Enter</kbd>insert</span><span><kbd>Esc</kbd>close</span>'
-      : '<span>Click a snippet to insert it</span>';
+    footer(data.keyboard, data.enter);
     $('tok').textContent = token;
     $('count').textContent = items.length + (items.length === 1 ? ' match' : ' matches');
     const list = $('list');
@@ -142,7 +150,7 @@
   }
 
   window.suggest.onData(render);
-  window.suggest.onActive(setActive);
+  window.suggest.onActive((i, extra) => { setActive(i); if (extra && 'enter' in extra) footer(keyboardOn, extra.enter); });
 </script>
 </body>
 </html>
