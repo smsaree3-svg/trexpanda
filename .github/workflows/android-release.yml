@@ -46,6 +46,10 @@ permissions:
 
 jobs:
   bundle:
+    # A desktop release only ships Android too when the repository variable
+    # ANDROID_ON_RELEASE is 'true' (off by default: phone releases are decided
+    # separately). An android-v* tag or a manual run always works.
+    if: ${{ github.event_name != 'release' || vars.ANDROID_ON_RELEASE == 'true' }}
     runs-on: ubuntu-latest
     defaults:
       run:

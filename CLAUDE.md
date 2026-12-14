@@ -33,7 +33,8 @@ Maintainer: **Harshil Bansal** (took over from the owner, Amit Roda, Dec 2026). 
    `build.yml` builds Windows and Mac installers and publishes a GitHub Release; installed apps auto-update.
    Windows is signed as **Lumisha LLC** with Azure Artifact Signing (account `trexpanda-signing`, profile
    `trexpanda-public`); Mac is signed and notarized with the Apple Developer ID. Details: `SIGNING.md`.
-4. **Android**: publishing a GitHub Release also runs `android-release.yml` (or push an `android-vX.Y.Z` tag).
+4. **Android**: push an `android-vX.Y.Z` tag (or run `android-release.yml` by hand). A desktop GitHub Release only ships
+   Android too when the repository variable `ANDROID_ON_RELEASE` is `true` (off by default).
 5. **iPhone**: push an `ios-vX.Y.Z` tag (bump `MARKETING_VERSION` in `ios/project.yml`); `ios-release.yml` uploads to
    TestFlight, then submit for review in App Store Connect.
 6. **Database / Edge Functions**: apply `supabase/migrations/*.sql` in the Supabase SQL editor and deploy functions
