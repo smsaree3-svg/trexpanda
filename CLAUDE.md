@@ -75,8 +75,8 @@ Maintainer: **Harshil Bansal** (took over from the owner, Amit Roda, Dec 2026). 
   shown the team, and says go. Merging to `main` does not update the desktop apps; pushing a `v*` tag does.
 
 ## Current state (Dec 2026)
-- Desktop: latest release **v0.3.28** (14 Dec 2026, Windows + Mac). Do NOT apply `supabase/migrations/20261212b_two_step_required.sql`
-  until the Android and iPhone apps can enter the two-step code (phones would see no data). Next version 0.3.29.
+- Desktop: latest release **v0.3.29** (15 Dec 2026, Windows + Mac). Do NOT apply `supabase/migrations/20261212b_two_step_required.sql`
+  until the Android and iPhone apps can enter the two-step code (phones would see no data). Next version 0.3.30.
   The Android Play workflow that runs on a published release failed for 0.3.27 (Robolectric unit-test setup); Play is unchanged.
 - Support center: code is merged, but the database migration `supabase/migrations/20261129_support_center.sql` and
   the Edge Function `support-sync` (deploy with `--no-verify-jwt`) are **not applied yet**. Until then Help & support
