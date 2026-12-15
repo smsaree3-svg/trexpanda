@@ -7,7 +7,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('suggest', {
   onData: (cb) => ipcRenderer.on('suggest-data', (_e, data) => cb(data)),
-  onActive: (cb) => ipcRenderer.on('suggest-active', (_e, index) => cb(index)),
+  onActive: (cb) => ipcRenderer.on('suggest-active', (_e, index, extra) => cb(index, extra || {})),
   hover: (index) => ipcRenderer.send('suggest-hover', index),
   pick: (trigger) => ipcRenderer.send('suggest-pick', trigger),
   dismiss: () => ipcRenderer.send('suggest-dismiss'),

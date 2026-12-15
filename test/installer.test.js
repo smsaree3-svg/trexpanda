@@ -63,5 +63,37 @@ test('caret helper does not run inside the install folder', () => {
   assert.match(src, /cwd: require\('os'\)\.tmpdir\(\)/);
 });
 
+// Uninstall = complete uninstall (maintainer, Dec 2026): a reinstall must start
+// signed out, with no cached snippets or settings. Updates keep everything.
+const unin = (nsh.match(/!macro customUnInstall([\s\S]*?)!macroend/) || [])[1] || '';
+test('uninstall removes the app data folder (sign-in session, snippets, settings, logs)', () => {
+  assert.match(unin, /RMDir \/r "\$APPDATA\\\$\{PRODUCT_NAME\}"/);
+  assert.strictEqual(pkg.build.productName || pkg.productName, 'Trexpanda');
+});
+test('uninstall removes the update cache, temp attachments and the install log', () => {
+  assert.match(unin, /RMDir \/r "\$LOCALAPPDATA\\trexpanda-updater"/);
+  assert.match(unin, /RMDir \/r "\$TEMP\\trexpanda"/);
+  assert.match(unin, /Delete "\$TEMP\\trexpanda-install\.log"/);
+});
+test('uninstall removes start-with-Windows, right-click menu and trexpanda:// links', () => {
+  assert.match(unin, /DeleteRegValue HKCU "Software\\Microsoft\\Windows\\CurrentVersion\\Run" "\$\{APP_ID\}"/);
+  assert.match(unin, /StartupApproved\\Run" "\$\{APP_ID\}"/);
+  assert.match(unin, /DeleteRegKey HKCU "Software\\Classes\\\*\\shell\\Trexpanda"/);
+  assert.match(unin, /DeleteRegKey HKCU "Software\\Classes\\trexpanda"/);
+});
+test('uninstall cleanup is skipped for updates and uses the user\'s own folders', () => {
+  assert.match(unin, /^\s*\$\{ifNot\} \$\{isUpdated\}/);
+  assert.match(unin, /SetShellVarContext current[\s\S]*RMDir[\s\S]*SetShellVarContext all/);
+  assert.ok(!pkg.build.nsis.deleteAppDataOnUninstall, 'handled in customUnInstall instead');
+});
+test('the app keeps its session in the app data folder (so uninstall removes it)', () => {
+  const main = fs.readFileSync(path.join(root, 'src', 'main.js'), 'utf8');
+  assert.ok(!/setPath\('userData'/.test(main), 'userData must stay the default folder');
+});
+
+test('an automatic update that gives up starts the current version again', () => {
+  assert.match(nsh, /IDRETRY trexCloseLoop\s*\n(?:\s*;[^\n]*\n)*\s*\$\{if\} \$trexUpdating == 1\s*\n\s*\$\{andIf\} \$\{FileExists\} "\$INSTDIR\\\$\{APP_EXECUTABLE_FILENAME\}"\s*\n\s*Exec '"\$INSTDIR\\\$\{APP_EXECUTABLE_FILENAME\}" --hidden'/);
+});
+
 console.log(`Installer: ${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

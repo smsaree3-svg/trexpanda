@@ -28,12 +28,15 @@ Maintainer: **Harshil Bansal** (took over from the owner, Amit Roda, Dec 2026). 
 ## How a change ships
 1. Branch from `main`, make the change with tests, open a PR. CI must be green.
 2. Merge to `main`. The **website** (`docs/`) is live within a minute.
-3. **Desktop release**: bump `version` in `package.json` on `main` (see Versions), add it to `RELEASES.md`, then push the
-   matching tag `vX.Y.Z`. The build fails if the tag and `package.json` differ.
+3. **Desktop release**: bump `version` in `package.json` on `main` (see Versions), add it to `RELEASES.md`, then either
+   run `gh workflow run build.yml --ref main -f release=true` (Claude Code can do this; it creates tag `vX.Y.Z` and the
+   release itself, from main only, and refuses a version that was already released) or push the matching tag `vX.Y.Z`.
+   The build fails if the tag and `package.json` differ.
    `build.yml` builds Windows and Mac installers and publishes a GitHub Release; installed apps auto-update.
    Windows is signed as **Lumisha LLC** with Azure Artifact Signing (account `trexpanda-signing`, profile
    `trexpanda-public`); Mac is signed and notarized with the Apple Developer ID. Details: `SIGNING.md`.
-4. **Android**: publishing a GitHub Release also runs `android-release.yml` (or push an `android-vX.Y.Z` tag).
+4. **Android**: push an `android-vX.Y.Z` tag (or run `android-release.yml` by hand). A desktop GitHub Release only ships
+   Android too when the repository variable `ANDROID_ON_RELEASE` is `true` (off by default).
 5. **iPhone**: push an `ios-vX.Y.Z` tag (bump `MARKETING_VERSION` in `ios/project.yml`); `ios-release.yml` uploads to
    TestFlight, then submit for review in App Store Connect.
 6. **Database / Edge Functions**: apply `supabase/migrations/*.sql` in the Supabase SQL editor and deploy functions
@@ -72,10 +75,9 @@ Maintainer: **Harshil Bansal** (took over from the owner, Amit Roda, Dec 2026). 
   shown the team, and says go. Merging to `main` does not update the desktop apps; pushing a `v*` tag does.
 
 ## Current state (Dec 2026)
-- Desktop: latest release v0.3.26. `main` has unreleased work for **0.3.27**: new sidebar design, Help & support and
-  Support desk, Settings fix, plus PRs 26, 30 and 32 (redesign, account features, selection snippet), merged 13 Dec.
-  `package.json` says 0.3.27. Do NOT apply `supabase/migrations/20261212b_two_step_required.sql` until the Android and
-  iPhone apps can enter the two-step code (phones would see no data). The desktop app does not need it. Release it by pushing tag `v0.3.27` once checked.
+- Desktop: latest release **v0.3.28** (14 Dec 2026, Windows + Mac). Do NOT apply `supabase/migrations/20261212b_two_step_required.sql`
+  until the Android and iPhone apps can enter the two-step code (phones would see no data). Next version 0.3.29.
+  The Android Play workflow that runs on a published release failed for 0.3.27 (Robolectric unit-test setup); Play is unchanged.
 - Support center: code is merged, but the database migration `supabase/migrations/20261129_support_center.sql` and
   the Edge Function `support-sync` (deploy with `--no-verify-jwt`) are **not applied yet**. Until then Help & support
   says it is not available. After applying, run the `support-sync` workflow once.
