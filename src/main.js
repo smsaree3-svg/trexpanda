@@ -1195,11 +1195,17 @@ function applyCreateHotkey() {
 }
 
 function trayIcon() {
-  // Load the branded tray/menubar icon; fall back to a tiny transparent image
-  // if the asset is missing so the app still runs.
-  const p = path.join(__dirname, '..', 'assets', 'tray.png');
+  // Windows: the full-colour panda in the taskbar tray. macOS: a one-colour
+  // "template" image, so the menu bar draws it like the system icons (black on a
+  // light bar, white on a dark one). The @2x file is picked up automatically.
+  // Fall back to a tiny transparent image if the asset is missing.
+  const isMac = process.platform === 'darwin';
+  const p = path.join(__dirname, '..', 'assets', isMac ? 'trayTemplate.png' : 'tray.png');
   const img = nativeImage.createFromPath(p);
-  if (!img.isEmpty()) return img;
+  if (!img.isEmpty()) {
+    if (isMac) img.setTemplateImage(true);
+    return img;
+  }
   return nativeImage.createFromDataURL(
     'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
   );
@@ -1251,7 +1257,9 @@ async function checkForUpdatesNow() {
   }
   autoUpdater.allowPrerelease = false; // see applyAutoUpdateSetting
   try {
-    updateCheckInFlight = updateCheckInFlight || autoUpdater.checkForUpdates();
+    // A check that never answers (seen on the Mac: the button stayed on
+    // "Checking…") must not hang the button, or every later click that reuses it.
+    updateCheckInFlight = updateCheckInFlight || withTimeout(autoUpdater.checkForUpdates(), UPDATE_CHECK_TIMEOUT_MS);
     const r = await updateCheckInFlight;
     const latest = r && r.updateInfo && r.updateInfo.version;
     if (pendingUpdate) return { status: 'ready', version: pendingUpdate, current };
@@ -1267,6 +1275,16 @@ async function checkForUpdatesNow() {
   } finally {
     updateCheckInFlight = null;
   }
+}
+
+const UPDATE_CHECK_TIMEOUT_MS = 30 * 1000;
+/** Rejects if p has not settled within ms. */
+function withTimeout(p, ms) {
+  let t;
+  return Promise.race([
+    Promise.resolve(p).finally(() => clearTimeout(t)),
+    new Promise((_, reject) => { t = setTimeout(() => reject(new Error('Update check timed out')), ms); }),
+  ]);
 }
 
 /** True when version a (e.g. "0.3.28") is newer than b. Pre-release tags are ignored. */

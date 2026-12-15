@@ -81,5 +81,21 @@ test('installer never asks for admin rights during an automatic update', () => {
   assert.match(nsh, /\$\{if\} \$\{isUpdated\}[\s\S]*?StrCpy \$trexUpdating 1/);
 });
 
-console.log(`Auto-update: ${passed} passed, ${failed} failed`);
-if (failed) process.exit(1);
+test('Check for updates gives up after 30 s instead of staying on "Checking…"', () => {
+  assert.match(main, /withTimeout\(autoUpdater\.checkForUpdates\(\), UPDATE_CHECK_TIMEOUT_MS\)/);
+  assert.match(main, /const UPDATE_CHECK_TIMEOUT_MS = 30 \* 1000;/);
+  assert.match(main, /finally \{\s*updateCheckInFlight = null;/, 'a stuck check is not reused');
+});
+
+// Run the real withTimeout from main.js.
+const src = main.match(/function withTimeout\(p, ms\) \{[\s\S]*?\n\}/)[0];
+const withTimeout = new Function(src + '; return withTimeout;')();
+(async () => {
+  let ok = 0;
+  try { await withTimeout(new Promise(() => {}), 20); } catch (e) { if (/timed out/.test(e.message)) ok++; }
+  if (await withTimeout(Promise.resolve(7), 1000) === 7) ok++;
+  if (ok === 2) { passed++; console.log('  ok  withTimeout rejects a check that never answers, passes a quick one'); }
+  else { failed++; console.log('  FAIL withTimeout'); }
+  console.log(`Auto-update: ${passed} passed, ${failed} failed`);
+  if (failed) process.exit(1);
+})();
