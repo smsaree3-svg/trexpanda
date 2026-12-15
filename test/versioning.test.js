@@ -18,6 +18,15 @@ assert.ok(/-test\.\$\{GITHUB_RUN_NUMBER\}/.test(build), 'test builds get <ver>-t
 assert.ok(build.includes('release/Trexpanda-Setup-${{ steps.ver.outputs.version }}.exe'), 'versioned installer is published');
 assert.ok(build.includes('release/Trexpanda-Setup.exe'), 'fixed installer name stays for the website link');
 assert.ok(build.includes('tag_name: test-${{ steps.ver.outputs.version }}'), 'test draft tag carries the version');
+// Hand-run release (no tag push needed): main only, never reuses a number,
+// publishes v<package.json version>, and skips the test-build draft steps.
+assert.ok(/inputs:\s*\n\s*release:\s*\n[^\n]*\n\s*type: boolean\s*\n\s*default: false/.test(build), 'release input, off by default');
+assert.ok(build.includes("inputs.release && github.ref == 'refs/heads/main'"), 'hand-run release only from main');
+assert.ok(/Release from main only/.test(build), 'release from a branch fails loudly');
+assert.ok(/git ls-remote --exit-code --tags origin "refs\/tags\/v\$VER"/.test(build), 'refuses a version that was already released');
+assert.ok(build.includes('TAG="v$VER"') && build.includes('tag_name: ${{ steps.ver.outputs.tag }}'), 'publishes v<version>');
+assert.ok(build.includes("if: ${{ env.TREX_RELEASE == 'true' }}"), 'publish step runs for releases');
+assert.ok(build.includes("if: ${{ env.TREX_RELEASE != 'true' && matrix.platform == 'win' }}"), 'no test draft for a release');
 
 const log = read('RELEASES.md');
 assert.ok(log.includes(`| ${ver} |`), `RELEASES.md has a line for ${ver}`);
