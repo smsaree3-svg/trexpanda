@@ -1241,6 +1241,7 @@ function installUpdateNow({ hidden = false } = {}) {
  * Returns { status: 'latest' | 'downloading' | 'ready' | 'unavailable' | 'error', version?, message? }.
  */
 let updateCheckInFlight = null;
+const UPDATE_CHECK_TIMEOUT_MS = 30 * 1000;
 async function checkForUpdatesNow() {
   const current = app.getVersion();
   if (pendingUpdate) return { status: 'ready', version: pendingUpdate, current };
@@ -1252,7 +1253,11 @@ async function checkForUpdatesNow() {
   autoUpdater.allowPrerelease = false; // see applyAutoUpdateSetting
   try {
     updateCheckInFlight = updateCheckInFlight || autoUpdater.checkForUpdates();
-    const r = await updateCheckInFlight;
+    // Never leave Settings on "Checking..." forever: on a Mac the check could
+    // hang (seen on 0.3.28), so give up after UPDATE_CHECK_TIMEOUT_MS and say so.
+    let timer;
+    const timeout = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('update check timed out')), UPDATE_CHECK_TIMEOUT_MS); });
+    const r = await Promise.race([updateCheckInFlight, timeout]).finally(() => clearTimeout(timer));
     const latest = r && r.updateInfo && r.updateInfo.version;
     if (pendingUpdate) return { status: 'ready', version: pendingUpdate, current };
     if (latest && isNewerVersion(latest, current)) {

@@ -807,8 +807,10 @@ function renderUpdateReady() {
 async function checkUpdates() {
   const b = $('btn-check-updates'); const st = $('update-status');
   b.disabled = true; b.textContent = 'Checking…';
-  const r = (window.api.checkUpdates && await window.api.checkUpdates()) || { status: 'error' };
-  b.disabled = false; b.textContent = 'Check for updates';
+  let r;
+  try { r = (window.api.checkUpdates && await window.api.checkUpdates()) || { status: 'error' }; }
+  catch (_) { r = { status: 'error' }; }
+  finally { b.disabled = false; b.textContent = 'Check for updates'; }
   const msg = {
     latest: "You're up to date (version " + r.current + ').',
     downloading: 'Version ' + r.version + ' is available and downloading. You\'ll be asked to restart when it\'s ready.',

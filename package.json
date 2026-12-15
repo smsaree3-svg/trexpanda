@@ -1,14 +1,14 @@
 {
   "name": "trexpanda",
   "productName": "Trexpanda",
-  "version": "0.3.28",
+  "version": "0.3.29",
   "description": "Trexpanda",
   "author": "Lumisha LLC",
   "license": "UNLICENSED",
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node test/installer-options.test.js && node test/auto-update.test.js && node test/expansion-spec-v1.test.js && node test/expander.test.js && node test/sync.test.js && node test/cloud.test.js && node test/cloud-service.test.js && node test/reset-page.test.js && node test/entitlements.test.js && node test/keymap.test.js && node test/inject.test.js && node test/support.test.js && node test/support-sync.test.js && node test/selection.test.js && node test/html-tidy.test.js && node test/shell-integration.test.js && node test/renderer-ids.test.js && node test/suggest-nav.test.js && node test/trigger-rules.test.js && node test/design.test.js && node test/caret.test.js && node test/two-step.test.js && node test/installer.test.js && node test/suggest-window.test.js && node test/usage-range.test.js && node test/account.test.js && node test/admin-actions.test.js && node test/emails.test.js && node test/admin-page.test.js && node test/versioning.test.js && node test/login-start.test.js",
+    "test": "node test/installer-options.test.js && node test/auto-update.test.js && node test/expansion-spec-v1.test.js && node test/expander.test.js && node test/sync.test.js && node test/cloud.test.js && node test/cloud-service.test.js && node test/reset-page.test.js && node test/entitlements.test.js && node test/keymap.test.js && node test/inject.test.js && node test/support.test.js && node test/support-sync.test.js && node test/selection.test.js && node test/html-tidy.test.js && node test/shell-integration.test.js && node test/renderer-ids.test.js && node test/suggest-nav.test.js && node test/trigger-rules.test.js && node test/design.test.js && node test/caret.test.js && node test/two-step.test.js && node test/installer.test.js && node test/suggest-window.test.js && node test/update-check.test.js && node test/usage-range.test.js && node test/account.test.js && node test/admin-actions.test.js && node test/emails.test.js && node test/admin-page.test.js && node test/versioning.test.js && node test/login-start.test.js",
     "test:spec": "node test/expansion-spec-v1.test.js",
     "dist": "electron-builder --publish never",
     "dist:win": "electron-builder --win --publish never",
