@@ -28,8 +28,10 @@ Maintainer: **Harshil Bansal** (took over from the owner, Amit Roda, Dec 2026). 
 ## How a change ships
 1. Branch from `main`, make the change with tests, open a PR. CI must be green.
 2. Merge to `main`. The **website** (`docs/`) is live within a minute.
-3. **Desktop release**: bump `version` in `package.json` on `main` (see Versions), add it to `RELEASES.md`, then push the
-   matching tag `vX.Y.Z`. The build fails if the tag and `package.json` differ.
+3. **Desktop release**: bump `version` in `package.json` on `main` (see Versions), add it to `RELEASES.md`, then either
+   run `gh workflow run build.yml --ref main -f release=true` (Claude Code can do this; it creates tag `vX.Y.Z` and the
+   release itself, from main only, and refuses a version that was already released) or push the matching tag `vX.Y.Z`.
+   The build fails if the tag and `package.json` differ.
    `build.yml` builds Windows and Mac installers and publishes a GitHub Release; installed apps auto-update.
    Windows is signed as **Lumisha LLC** with Azure Artifact Signing (account `trexpanda-signing`, profile
    `trexpanda-public`); Mac is signed and notarized with the Apple Developer ID. Details: `SIGNING.md`.
@@ -73,8 +75,8 @@ Maintainer: **Harshil Bansal** (took over from the owner, Amit Roda, Dec 2026). 
   shown the team, and says go. Merging to `main` does not update the desktop apps; pushing a `v*` tag does.
 
 ## Current state (Dec 2026)
-- Desktop: latest release **v0.3.27** (13 Dec 2026, Windows + Mac). Do NOT apply `supabase/migrations/20261212b_two_step_required.sql`
-  until the Android and iPhone apps can enter the two-step code (phones would see no data). Next version 0.3.28 (PR 46).
+- Desktop: latest release **v0.3.28** (14 Dec 2026, Windows + Mac). Do NOT apply `supabase/migrations/20261212b_two_step_required.sql`
+  until the Android and iPhone apps can enter the two-step code (phones would see no data). Next version 0.3.29.
   The Android Play workflow that runs on a published release failed for 0.3.27 (Robolectric unit-test setup); Play is unchanged.
 - Support center: code is merged, but the database migration `supabase/migrations/20261129_support_center.sql` and
   the Edge Function `support-sync` (deploy with `--no-verify-jwt`) are **not applied yet**. Until then Help & support
