@@ -47,6 +47,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  *   sendCopy()     async, presses Ctrl+C (Cmd+C on Mac)
  *   modifiersDown() -> boolean, true while the user still holds the shortcut's keys
  *                   (null when unknown, then we just wait a moment)
+ *   fallbackCopy() optional async, a second way to copy, tried once when the first
+ *                  copy gave nothing (macOS: System Events, when the synthetic
+ *                  Cmd+C was dropped)
  *   wait(ms)       optional sleep, for tests
  */
 async function captureSelection(deps) {
@@ -68,20 +71,38 @@ async function captureSelection(deps) {
     // Empty the clipboard first so we can tell "copied nothing" from "copied".
     try { clipboard.clear(); } catch (_) {}
     await sendCopy();
-    let text = '';
-    let html = '';
-    for (let t = 0; t < 600; t += 30) {
-      await wait(30);
-      try { text = clipboard.readText() || ''; } catch (_) { text = ''; }
-      try { html = clipboard.readHTML() || ''; } catch (_) { html = ''; }
-      if (text || html) break;
+    let got = await pollClipboard(clipboard, wait);
+    if (!got && deps.fallbackCopy) {
+      try { clipboard.clear(); } catch (_) {}
+      try { await deps.fallbackCopy(); } catch (_) {}
+      got = await pollClipboard(clipboard, wait);
     }
-    if (!text.trim() && !htmlHasContent(html)) return { text: '', html: '' };
-    return { text, html };
+    return got || { text: '', html: '' };
   } finally {
     restore(clipboard, snap);
   }
 }
+
+/** Wait up to ~0.6 s for the copied text to land; null when nothing arrived. */
+async function pollClipboard(clipboard, wait) {
+  let text = '';
+  let html = '';
+  for (let t = 0; t < 600; t += 30) {
+    await wait(30);
+    try { text = clipboard.readText() || ''; } catch (_) { text = ''; }
+    try { html = clipboard.readHTML() || ''; } catch (_) { html = ''; }
+    if (text || html) break;
+  }
+  if (!text.trim() && !htmlHasContent(html)) return null;
+  return { text, html };
+}
+
+/**
+ * macOS: AppleScript that presses Cmd+C through System Events. Used only as a
+ * fallback when our own synthetic keystroke did not copy anything. `keystroke
+ * "c"` follows the keyboard layout, like the real shortcut does.
+ */
+const MAC_COPY_SCRIPT = 'tell application "System Events" to keystroke "c" using {command down}';
 
 function htmlHasContent(html) {
   return !!String(html || '').replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim();
@@ -114,4 +135,4 @@ function readClipboard(clipboard) {
   return { text, html };
 }
 
-module.exports = { HOTKEYS, DEFAULT_HOTKEY, hotkeyFor, hotkeyLabel, captureSelection, readClipboard, htmlHasContent };
+module.exports = { MAC_COPY_SCRIPT, HOTKEYS, DEFAULT_HOTKEY, hotkeyFor, hotkeyLabel, captureSelection, readClipboard, htmlHasContent };
