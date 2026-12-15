@@ -1102,12 +1102,24 @@ async function createSnippetFromSelection() {
   capturing = true;
   try {
     let sel = { text: '', html: '' };
+    const label = selection.hotkeyLabel(registeredHotkey, process.platform);
+    // macOS: copying from another app needs the Accessibility permission.
+    // Without it the Cmd+C we send is silently dropped and the editor opened
+    // empty, which looked like "the shortcut only opens the app".
+    if (process.platform === 'darwin' && !macAccessibilityTrusted(false)) {
+      macAccessibilityTrusted(true);
+      openMacAccessibilitySettings();
+      openNewSnippetWith(sel, 'Trexpanda needs the Accessibility permission to copy your selected text. '
+        + 'Turn Trexpanda on in System Settings > Privacy & Security > Accessibility, then select text and press ' + label + ' again.');
+      return;
+    }
     if (inject.available()) {
       injecting = true; // our Ctrl+C must not reach the expansion engine
       try {
         sel = await selection.captureSelection({
           clipboard,
           sendCopy: () => inject.copy(),
+          fallbackCopy: process.platform === 'darwin' ? macSystemEventsCopy : null,
           modifiersDown: () => (hookRunning ? heldModifiers.size > 0 : null),
         });
       } finally {
@@ -1115,7 +1127,6 @@ async function createSnippetFromSelection() {
         expander.reset();
       }
     }
-    const label = selection.hotkeyLabel(registeredHotkey, process.platform);
     openNewSnippetWith(sel, sel.text || sel.html ? ''
       : 'No selected text was found. Select text in any app, then press ' + label + ', or paste it here.');
   } catch (err) {
@@ -1123,6 +1134,14 @@ async function createSnippetFromSelection() {
   } finally {
     capturing = false;
   }
+}
+
+/** macOS fallback copy: Cmd+C through System Events (see selection.MAC_COPY_SCRIPT). */
+function macSystemEventsCopy() {
+  return new Promise((resolve) => {
+    const { execFile } = require('child_process');
+    execFile('osascript', ['-e', selection.MAC_COPY_SCRIPT], { timeout: 3000 }, () => resolve());
+  });
 }
 
 function createSnippetFromClipboard() {

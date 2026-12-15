@@ -2154,6 +2154,9 @@ window.api.onState((s) => { state = s; render(); });
 // types the trigger (e.g. /addr) and saves.
 window.api.onPrefillSnippet(async (p) => {
   if (!state.plan || state.plan.state === undefined) { try { await refresh(); } catch (_) {} }
+  // Settings sits above the editor: if it was open, the new snippet opened
+  // hidden behind it and the shortcut seemed to "only open the app".
+  closeSettings();
   const tab = document.querySelector('.tab[data-view="snippets"]');
   if (tab && !tab.classList.contains('active')) tab.click();
   openEditor(-1);

@@ -48,6 +48,43 @@ async function t(name, fn) { await fn(); n++; console.log('  ok  ' + name); }
     assert.strictEqual(cb.state.html, '<i>keep me</i>');
   });
 
+  await t('tries the fallback copy once when the first copy gave nothing (macOS)', async () => {
+    const cb = fakeClipboard({ text: 'old' });
+    let fallbacks = 0;
+    const out = await sel.captureSelection({ clipboard: cb, wait: noWait, modifiersDown: () => false,
+      sendCopy: async () => {}, fallbackCopy: async () => { fallbacks++; cb.state.text = 'Selected on Mac'; } });
+    assert.strictEqual(out.text, 'Selected on Mac');
+    assert.strictEqual(fallbacks, 1);
+    assert.strictEqual(cb.state.text, 'old');
+  });
+
+  await t('skips the fallback copy when the first copy worked', async () => {
+    const cb = fakeClipboard({});
+    let fallbacks = 0;
+    await sel.captureSelection({ clipboard: cb, wait: noWait, modifiersDown: () => false,
+      sendCopy: async () => { cb.state.text = 'ok'; }, fallbackCopy: async () => { fallbacks++; } });
+    assert.strictEqual(fallbacks, 0);
+  });
+
+  await t('macOS: checks Accessibility, falls back to System Events, and is entitled to', async () => {
+    const fs = require('fs'); const path = require('path');
+    const main = fs.readFileSync(path.join(__dirname, '../src/main.js'), 'utf8');
+    const fn = main.slice(main.indexOf('async function createSnippetFromSelection'), main.indexOf('function createSnippetFromClipboard'));
+    assert.ok(/darwin' && !macAccessibilityTrusted\(false\)/.test(fn), 'asks for Accessibility first');
+    assert.ok(/fallbackCopy: process.platform === 'darwin' \? macSystemEventsCopy/.test(fn));
+    assert.ok(/System Events/.test(sel.MAC_COPY_SCRIPT) && /command down/.test(sel.MAC_COPY_SCRIPT));
+    const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '../package.json'), 'utf8'));
+    const ent = fs.readFileSync(path.join(__dirname, '..', pkg.build.mac.entitlements), 'utf8');
+    assert.ok(ent.includes('com.apple.security.automation.apple-events'));
+    assert.ok(ent.includes('com.apple.security.cs.allow-jit'));
+  });
+
+  await t('the shortcut closes Settings so the new snippet is not hidden behind it', async () => {
+    const r = require('fs').readFileSync(require('path').join(__dirname, '../src/renderer/renderer.js'), 'utf8');
+    const h = r.slice(r.indexOf('window.api.onPrefillSnippet'));
+    assert.ok(h.indexOf('closeSettings()') > 0 && h.indexOf('closeSettings()') < h.indexOf('openEditor(-1)'));
+  });
+
   await t('restores a copied image', async () => {
     const cb = fakeClipboard({ image: 'IMG1' });
     await sel.captureSelection({ clipboard: cb, wait: noWait, modifiersDown: () => false,

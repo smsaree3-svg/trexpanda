@@ -1,7 +1,7 @@
 {
   "name": "trexpanda",
   "productName": "Trexpanda",
-  "version": "0.3.29",
+  "version": "0.3.30",
   "description": "Trexpanda",
   "author": "Lumisha LLC",
   "license": "UNLICENSED",
@@ -90,8 +90,10 @@
       "icon": "assets/icon.png",
       "artifactName": "Trexpanda.${ext}",
       "hardenedRuntime": true,
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist",
       "extendInfo": {
-        "NSAppleEventsUsageDescription": "Trexpanda needs Accessibility access to detect what you type and to insert snippets."
+        "NSAppleEventsUsageDescription": "Trexpanda uses this to copy the text you select when you create a snippet from it with the shortcut."
       },
       "mergeASARs": false
     },
