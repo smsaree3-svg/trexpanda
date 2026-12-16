@@ -1233,7 +1233,10 @@ function trayIcon() {
 function buildTray() {
   tray = new Tray(trayIcon());
   refreshTrayMenu();
-  tray.setToolTip('Trexpanda — Type Less. Do More.');
+  // No hover tooltip on the Mac: macOS can leave a menu bar item's tooltip
+  // floating in the middle of the screen (it stays put and then follows the
+  // pointer). Mac menu bar icons don't normally have one. Windows keeps it.
+  if (process.platform !== 'darwin') tray.setToolTip('Trexpanda — Type Less. Do More.');
   tray.on('click', () => createWindow());
 }
 

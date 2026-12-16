@@ -37,4 +37,9 @@ test('Mac uses the template image, Windows the colour tray icon', () => {
   assert(fs.existsSync(path.join(root, 'assets/tray.png')), 'Windows icon kept');
 });
 
+test('no menu bar tooltip on the Mac (it can get stuck mid-screen); Windows keeps it', () => {
+  assert(/if \(process\.platform !== 'darwin'\) tray\.setToolTip\(/.test(main), 'tooltip only off the Mac');
+  assert.strictEqual((main.match(/setToolTip\(/g) || []).length, 1, 'no other tooltip calls');
+});
+
 console.log(`\ntray-icon: ${passed} passed`);
