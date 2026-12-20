@@ -321,6 +321,41 @@ class CloudService {
     return data || [];
   }
 
+  /**
+   * Pull only the caller's snippet ids and timestamps (a few bytes per row), so a
+   * sync can tell which rows changed without downloading images and files again.
+   */
+  async pullSnippetIndex() {
+    const client = this._requireClient();
+    const me = await this._uid();
+    const { data, error } = await client
+      .from('snippets')
+      .select('id, updated_at, deleted_at')
+      .eq('user_id', me);
+    if (error) throw new Error(error.message || 'Could not pull snippets.');
+    return data || [];
+  }
+
+  /** Pull the full rows for the given ids only (in small batches). */
+  async pullSnippetsByIds(ids) {
+    const list = Array.from(new Set((Array.isArray(ids) ? ids : []).filter(Boolean)));
+    if (!list.length) return [];
+    const client = this._requireClient();
+    const me = await this._uid();
+    const out = [];
+    const BATCH = 50; // keeps the request URL short
+    for (let i = 0; i < list.length; i += BATCH) {
+      const { data, error } = await client
+        .from('snippets')
+        .select('id, trigger, replacement, label, html, attachment, enabled, updated_at, deleted_at')
+        .eq('user_id', me)
+        .in('id', list.slice(i, i + BATCH));
+      if (error) throw new Error(error.message || 'Could not pull snippets.');
+      if (data) out.push(...data);
+    }
+    return out;
+  }
+
   /** Upsert changed snippet rows to the cloud (keyed by id). */
   async pushSnippets(rows) {
     const client = this._requireClient();

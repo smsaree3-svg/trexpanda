@@ -53,6 +53,23 @@ function ensureWebSocket() {
 }
 
 /**
+ * When the backend's monthly quota runs out, every request is answered with
+ * HTTP 402 ("service restricted"). The auth library treats a 402 on a token
+ * refresh as a rejected sign-in and deletes the saved session, so everyone was
+ * signed out within the hour and expansion stopped, and stayed signed out after
+ * the service came back. Report that answer as 503 (temporarily unavailable)
+ * instead: the session is kept, and the app runs on its cached plan exactly as
+ * it does when the computer is offline.
+ */
+async function quotaSafeFetch(input, init) {
+  const res = await fetch(input, init);
+  if (res.status !== 402) return res;
+  const body = await res.text().catch(() => '');
+  const headers = new Headers(res.headers);
+  return new Response(body, { status: 503, statusText: 'Service Unavailable', headers });
+}
+
+/**
  * @param {object} backend  an electron-store (or get/set compatible) instance,
  *                          used to persist the auth session.
  * @returns {import('@supabase/supabase-js').SupabaseClient|null}
@@ -63,6 +80,7 @@ function getClient(backend) {
   ensureWebSocket();
   try {
     client = createClient(config.url, config.anonKey, {
+      global: { fetch: quotaSafeFetch },
       auth: {
         storage: makeStorage(backend),
         persistSession: true,
@@ -108,4 +126,5 @@ function getLoadError() {
   return null;
 }
 
-module.exports = { getClient, makeEphemeralClient, getLoadError, sdkAvailable: !!createClient };
+module.exports = {
+  quotaSafeFetch, getClient, makeEphemeralClient, getLoadError, sdkAvailable: !!createClient };

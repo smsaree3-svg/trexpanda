@@ -434,6 +434,89 @@ function mergeSnippetsForSync({ live = [], tombstones = [], remote = [], now = D
   return { live: newLive, tombstones: newTombs, push };
 }
 
+// ---------------------------------------------------------------------------
+// Delta pulls for personal snippet sync.
+//
+// Pulling every snippet row on every sync re-downloads all images and files
+// (up to ~1.4 MB each) from every device every 30 minutes, which is what used
+// up the backend's monthly data-out allowance. Instead each sync first pulls a
+// tiny index (id, updated_at, deleted_at), and only rows whose timestamps
+// changed since the last successful sync are pulled in full and merged.
+//
+// The cache remembers, per id, the remote timestamps and this device's local
+// timestamp as they stood after the last sync. An id is skipped only when BOTH
+// sides are exactly as they were; anything else (new, edited on either side,
+// unknown) goes through mergeSnippetsForSync exactly as before.
+// ---------------------------------------------------------------------------
+
+const SYNC_FULL_EVERY_MS = 24 * 60 * 60 * 1000; // one full pull a day as a safety net
+
+function localTsById(live = [], tombstones = []) {
+  const out = new Map();
+  for (const t of tombstones) if (t && t.id) out.set(t.id, tsMs(t.deletedAt));
+  for (const s of live) if (s && s.id) out.set(s.id, tsMs(s.updatedAt));
+  return out;
+}
+
+/**
+ * Decide which rows a sync must pull in full (pure).
+ * @param {object} p
+ * @param {Array<{id, updated_at, deleted_at}>} p.index  the remote index
+ * @param {object|null} p.cache  value saved by buildSnippetSyncCache
+ * @param {string} p.uid  signed-in user id
+ * @param {Array} p.live  local live snippets
+ * @param {Array} p.tombstones  local tombstones
+ * @param {number} [p.now]
+ * @returns {{full: boolean, fetchIds: string[], live: Array, tombstones: Array, keepLive: Array, keepTombs: Array}}
+ *   `live`/`tombstones` go to mergeSnippetsForSync together with the fetched
+ *   rows; `keepLive`/`keepTombs` are unchanged and are added back afterwards.
+ */
+function planSnippetPull({ index = [], cache = null, uid = '', live = [], tombstones = [], now = Date.now() } = {}) {
+  const rows = cache && cache.uid && cache.uid === uid && cache.rows && typeof cache.rows === 'object' ? cache.rows : null;
+  const fresh = rows && Number(cache.fullAt) > 0 && now - Number(cache.fullAt) < SYNC_FULL_EVERY_MS;
+  const allIds = index.filter((r) => r && r.id).map((r) => r.id);
+  if (!fresh) {
+    return { full: true, fetchIds: allIds, live, tombstones, keepLive: [], keepTombs: [] };
+  }
+  const local = localTsById(live, tombstones);
+  const same = new Set();
+  for (const r of index) {
+    if (!r || !r.id) continue;
+    const c = rows[r.id];
+    if (!Array.isArray(c) || c.length !== 3) continue;
+    const lts = local.has(r.id) ? local.get(r.id) : 0;
+    if (c[0] === tsMs(r.updated_at) && c[1] === tsMs(r.deleted_at) && c[2] === lts) same.add(r.id);
+  }
+  return {
+    full: false,
+    fetchIds: allIds.filter((id) => !same.has(id)),
+    live: live.filter((s) => !(s && same.has(s.id))),
+    tombstones: tombstones.filter((t) => !(t && same.has(t.id))),
+    keepLive: live.filter((s) => s && same.has(s.id)),
+    keepTombs: tombstones.filter((t) => t && same.has(t.id)),
+  };
+}
+
+/**
+ * Record what the remote and this device hold after a successful sync (pure).
+ * @param {object} p
+ * @param {string} p.uid
+ * @param {Array<{id, updated_at, deleted_at}>} p.index  index pulled at the start of the sync
+ * @param {Array} p.pushed  rows this sync upserted
+ * @param {Array} p.live  final local live snippets
+ * @param {Array} p.tombstones  final local tombstones
+ * @param {number} p.fullAt  when the last full pull happened
+ */
+function buildSnippetSyncCache({ uid = '', index = [], pushed = [], live = [], tombstones = [], fullAt = 0 } = {}) {
+  const remote = new Map();
+  for (const r of index) if (r && r.id) remote.set(r.id, [tsMs(r.updated_at), tsMs(r.deleted_at)]);
+  for (const r of pushed) if (r && r.id) remote.set(r.id, [tsMs(r.updated_at), tsMs(r.deleted_at)]);
+  const local = localTsById(live, tombstones);
+  const rows = {};
+  for (const [id, [u, d]] of remote) rows[id] = [u, d, local.has(id) ? local.get(id) : 0];
+  return { uid, fullAt: Number(fullAt) || 0, rows };
+}
+
 /**
  * Combine this device's usage with the other devices' cloud rows (pure).
  * Counts and characters add up; "last used" is the latest anywhere; "since" is
@@ -638,6 +721,16 @@ class Store {
     this.setSnippetTombstones(Array.isArray(tombstones) ? tombstones : []);
   }
 
+  /** What the last personal sync saw (see planSnippetPull). Null when unknown. */
+  getSnippetSyncCache() {
+    const c = this.backend.get('snippetSyncCache', null);
+    return c && typeof c === 'object' ? c : null;
+  }
+
+  setSnippetSyncCache(cache) {
+    this.backend.set('snippetSyncCache', cache && typeof cache === 'object' ? cache : null);
+  }
+
   // -- usage & time-saved stats (local to this device; never synced) ---------
   // Kept apart from the snippet records so sync, ids and conflict handling are
   // untouched. Keys are snippet ids (or "t:<trigger>" for shared snippets).
@@ -833,5 +926,5 @@ class Store {
 
 module.exports = {
   normalizeSnippet, sanitizeUntrustedHtml, mergeSnippets, combineShared, parseLibrary,
-  mergeSnippetsForSync, combineUsage, genSnippetId, safeFileName, addsNewSnippets, Store,
+  mergeSnippetsForSync, planSnippetPull, buildSnippetSyncCache, SYNC_FULL_EVERY_MS, combineUsage, genSnippetId, safeFileName, addsNewSnippets, Store,
 };

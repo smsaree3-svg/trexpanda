@@ -9,7 +9,7 @@ const { exec } = require('child_process');
 
 const { Expander } = require('./expander');
 const { takeInstallerChoices } = require('./installer-choices');
-const { Store, mergeSnippetsForSync, combineUsage, safeFileName, genSnippetId, addsNewSnippets } = require('./store');
+const { Store, mergeSnippetsForSync, planSnippetPull, buildSnippetSyncCache, combineUsage, safeFileName, genSnippetId, addsNewSnippets } = require('./store');
 const { charFor, isShortcutChord, K, CAPS_LOCK } = require('./keymap');
 const selection = require('./selection');
 const shellInt = require('./shell-integration');
@@ -613,7 +613,27 @@ async function syncCloud() {
  * Best-effort: offline/transient failures just retry on the next sync. This is
  * the foundation the Android app will share.
  */
-async function syncPersonal() {
+// One personal sync at a time: start-up, sign-in and edits can all ask at once,
+// and overlapping runs would each pull and push the same rows.
+// A request that arrives mid-run (say, an edit) gets one more run right after,
+// so nothing changed during the first run is left unsynced.
+let personalSyncInFlight = null;
+let personalSyncAgain = null;
+function syncPersonal() {
+  if (!personalSyncInFlight) {
+    personalSyncInFlight = syncPersonalOnce().finally(() => { personalSyncInFlight = null; });
+    return personalSyncInFlight;
+  }
+  if (!personalSyncAgain) {
+    personalSyncAgain = personalSyncInFlight.catch(() => {}).then(() => {
+      personalSyncAgain = null;
+      return syncPersonal();
+    });
+  }
+  return personalSyncAgain;
+}
+
+async function syncPersonalOnce() {
   if (!cloud || !cloud.configured()) return { ok: false, error: 'Cloud not configured.' };
   let st = null;
   try { st = await cloud.status(); } catch (_) {}
@@ -623,15 +643,30 @@ async function syncPersonal() {
     // A different account signed in: put the previous account's snippets aside
     // and load this account's own, so nothing crosses between accounts.
     if (store.adoptForAccount(st.user && st.user.id)) { rebuildEngine(); pushState(); }
-    const remote = await cloud.pullSnippets();
-    const merged = mergeSnippetsForSync({
+    // Pull a small index first and download only rows that changed since the
+    // last sync (see planSnippetPull in store.js), instead of every image and
+    // file on every sync.
+    const uid = (st.user && st.user.id) || '';
+    const now = Date.now();
+    const index = await cloud.pullSnippetIndex();
+    const prevCache = store.getSnippetSyncCache();
+    const plan = planSnippetPull({
+      index, cache: prevCache, uid, now,
       live: store.getPersonal(),
       tombstones: store.getSnippetTombstones(),
-      remote,
-      now: Date.now(),
     });
-    store.applySyncedPersonal(merged.live, merged.tombstones);
+    const remote = await cloud.pullSnippetsByIds(plan.fetchIds);
+    const merged = mergeSnippetsForSync({ live: plan.live, tombstones: plan.tombstones, remote, now });
+    const finalLive = plan.keepLive.concat(merged.live);
+    const finalTombs = plan.keepTombs.concat(merged.tombstones);
+    store.applySyncedPersonal(finalLive, finalTombs);
+    // Forget the cache until the push lands, so a failed push is retried in full.
+    store.setSnippetSyncCache(null);
     if (merged.push.length) await cloud.pushSnippets(merged.push);
+    store.setSnippetSyncCache(buildSnippetSyncCache({
+      uid, index, pushed: merged.push, live: finalLive, tombstones: finalTombs,
+      fullAt: plan.full ? now : (prevCache && prevCache.fullAt) || now,
+    }));
     stats.lastCloudSyncAt = new Date().toISOString();
     rebuildEngine();
     pushState();
@@ -658,9 +693,10 @@ function scheduleSync() {
     syncPersonal();
     // Also re-resolve entitlement on the interval so the account-linked free
     // counter reconciles with the server even while the app sits in the tray.
+    // resolveEntitlement() runs syncPersonal() itself when signed in, so the
+    // tick doesn't call it a second time (that doubled every snippet pull).
     cloudSyncTimer = setInterval(() => {
       syncCloud();
-      syncPersonal();
       resolveEntitlement().catch(() => {});
     }, mins * 60 * 1000);
   }
