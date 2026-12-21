@@ -71,6 +71,14 @@ assert(/if \(!session \|\| checkTimeout\(\)\)/.test(js), 'every server call chec
 assert(/if \(!checkTimeout\(\)\) route\(\);/.test(js), 'opening the page checks the 12-hour limit');
 ok('admins are signed out 12 hours after signing in');
 
+// Sign in with Google: a new sign-in (starts the 12-hour clock), read before the 12-hour check, and two-step still asked.
+assert(/id="b-google"/.test(html), 'sign-in page has the Google button');
+assert(/provider=google/.test(js), 'Google button goes to Google sign-in');
+assert(/keep\(\{ access_token: q\.get\('access_token'\)[^;]*\}, true\);/.test(js), 'Google sign-in starts the 12-hour clock');
+assert(/history\.replaceState\(null, '', location\.pathname\)/.test(js), 'the sign-in details are taken out of the address');
+assert(/takeRedirect\(\);\s*if \(!checkTimeout\(\)\) route\(\);/.test(js), 'Google return is read before the 12-hour check and routing');
+ok('Sign in with Google starts a fresh 12-hour sign-in');
+
 console.log('admin page: ' + n + ' passed');
 
 // The console has no guessable address: no docs/admin, and no public page links to it.
